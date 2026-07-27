@@ -17,10 +17,8 @@
     <a class="nav-link" href="index.html">Início</a>
     <a class="nav-link" href="dashboard.html">Monitoramento</a>
     <a class="nav-link" href="mapa.html">Mapa</a>
-    <a class="nav-link" href="navios.html">Navios</a>
-    <a class="nav-link" href="cubagem.html">Cubagem</a>
-    <a class="nav-link" href="cte.html">CT-e</a>
     <a class="nav-link active" href="cabotagem.html">Cabotagem</a>
+    <a class="nav-link" href="log.html">Log</a>
     <a class="nav-link" href="notas.html">Notas</a>
     <a class="nav-link" href="settings.html">Configurações</a>
   </div>
@@ -34,15 +32,265 @@
 
 <div class="page">
 
-  <div class="nav-links" style="background:var(--surface-1); border:1px solid var(--border); border-radius: var(--radius); padding:6px; width:fit-content;">
-    <button class="nav-link tab-btn active" data-tab="tab-atividades">🕘 Atividades</button>
-    <button class="nav-link tab-btn" data-tab="tab-buscar">🔎 Buscar SPEs</button>
+  <div class="nav-links" style="background:var(--surface-1); border:1px solid var(--border); border-radius: var(--radius); padding:6px; width:fit-content; flex-wrap:wrap;">
+    <button class="nav-link tab-btn active" data-tab="tab-relatorio">📋 Relatório</button>
+    <button class="nav-link tab-btn" data-tab="tab-planilha">📄 Planilha e filtros</button>
+    <button class="nav-link tab-btn" data-tab="tab-lista">🔎 Lista de SPE</button>
+    <button class="nav-link tab-btn" data-tab="tab-envio">✉️ Envio</button>
+    <button class="nav-link tab-btn" data-tab="tab-config">⚙️ Configurações</button>
+    <button class="nav-link tab-btn" data-tab="tab-buscar">🔎 Buscar SPEs (planilha avulsa)</button>
     <button class="nav-link tab-btn" data-tab="tab-diaria">📆 Verificação diária</button>
     <button class="nav-link tab-btn" data-tab="tab-emails">📧 E-mails</button>
+    <button class="nav-link tab-btn" data-tab="tab-trafegus">📡 Ativar no Trafegus</button>
+    <button class="nav-link tab-btn" data-tab="tab-verificacao-cadastral">🪪 Verificação Cadastral</button>
   </div>
 
-  <!-- ATIVIDADES -->
-  <div class="tab-panel" id="tab-atividades">
+  <!-- ================= STATUS DIARIO ================= -->
+
+  <!-- RELATORIO -->
+  <div class="tab-panel" id="tab-relatorio">
+    <div class="card">
+      <div class="status-strip">
+        <div class="info">Última verificação: <b id="ultimaRodada">--</b></div>
+        <div class="nav-spacer"></div>
+        <button class="btn secondary" id="atualizarRelatorioBtn" title="Recarrega o último relatório salvo, sem reprocessar a planilha">🔄 Atualizar</button>
+        <button class="btn" id="rodarBtn">🔥 Rodar verificação da planilha agora</button>
+      </div>
+      <div class="hint" id="rodarMsg" style="margin-top:10px;"></div>
+    </div>
+
+    <div class="card" id="resumoCard" style="display:none;">
+      <div class="section-title">Resumo</div>
+      <div class="kpi-grid" id="kpis"></div>
+      <div class="form-actions" style="margin-top:14px;">
+        <button type="button" class="btn secondary" id="salvarEdicaoBtn">💾 Salvar edições (de todos os relatórios abaixo)</button>
+        <span class="hint" id="edicaoMsg"></span>
+      </div>
+    </div>
+
+    <!-- 1. PENDENCIAS -->
+    <div class="card" id="grupoPendenciaCard" style="display:none;">
+      <div class="section-title">⚠️ Pendências (precisam de ação)</div>
+      <p class="hint">Vermelho = não alocada. Amarelo = alocada mas com espelhamento desatualizado/sem sinal, ou placa diferente da informada. Clique numa célula pra editar.</p>
+      <div class="field" style="max-width:320px;margin-bottom:8px;">
+        <input type="text" class="tabela-filtro" data-prefixo="Pendencia" placeholder="🔎 Filtrar linhas (qualquer coluna)...">
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr id="headPendencia"></tr></thead><tbody id="bodyPendencia"></tbody></table>
+      </div>
+      <div class="hint filtro-contador" data-prefixo="Pendencia"></div>
+      <div class="form-actions" style="margin-top:12px;">
+        <button type="button" class="btn secondary baixar-excel-btn" data-grupo="pendencia">📥 Baixar Excel</button>
+        <button type="button" class="btn secondary baixar-pdf-btn" data-grupo="pendencia">🧾 Baixar PDF</button>
+      </div>
+      <div class="field-row" style="margin-top:10px;">
+        <div class="field"><label>Destinatário(s)</label><input type="text" class="email-para" placeholder="nome@seara.com.br"></div>
+        <div class="field" style="max-width:160px;"><label>Anexar Excel?</label><select class="email-anexar"><option value="true">Sim</option><option value="false">Não</option></select></div>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label>Mensagem (opcional, aparece antes da tabela no corpo do e-mail)</label>
+        <textarea class="email-mensagem" rows="2" placeholder="Ex: Segue o status das cargas pendentes de hoje."></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn secondary enviar-email-btn" data-grupo="pendencia">✉️ Abrir rascunho (só Pendências)</button>
+        <span class="hint email-msg"></span>
+      </div>
+    </div>
+
+    <!-- 2. FATURADAS -->
+    <div class="card" id="grupoFaturadaCard" style="display:none;">
+      <div class="section-title">🧾 Faturadas</div>
+      <p class="hint">Já faturadas - separadas pra você mandar por e-mail (ex: pra quem lança nota) sem misturar com o resto.</p>
+      <div class="field" style="max-width:320px;margin-bottom:8px;">
+        <input type="text" class="tabela-filtro" data-prefixo="Faturada" placeholder="🔎 Filtrar linhas (qualquer coluna)...">
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr id="headFaturada"></tr></thead><tbody id="bodyFaturada"></tbody></table>
+      </div>
+      <div class="hint filtro-contador" data-prefixo="Faturada"></div>
+      <div class="form-actions" style="margin-top:12px;">
+        <button type="button" class="btn secondary baixar-excel-btn" data-grupo="faturada">📥 Baixar Excel</button>
+        <button type="button" class="btn secondary baixar-pdf-btn" data-grupo="faturada">🧾 Baixar PDF</button>
+      </div>
+      <div class="field-row" style="margin-top:10px;">
+        <div class="field"><label>Destinatário(s)</label><input type="text" class="email-para" placeholder="nome@seara.com.br"></div>
+        <div class="field" style="max-width:160px;"><label>Anexar Excel?</label><select class="email-anexar"><option value="true">Sim</option><option value="false">Não</option></select></div>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label>Mensagem (opcional, aparece antes da tabela no corpo do e-mail)</label>
+        <textarea class="email-mensagem" rows="2" placeholder="Ex: Segue a relação de cargas já faturadas hoje."></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn secondary enviar-email-btn" data-grupo="faturada">✉️ Abrir rascunho (só Faturadas)</button>
+        <span class="hint email-msg"></span>
+      </div>
+    </div>
+
+    <!-- 3. EM TRANSITO -->
+    <div class="card" id="grupoTransitoCard" style="display:none;">
+      <div class="section-title">🚚 Em trânsito</div>
+      <p class="hint">Tudo certo - alocadas, com sinal, placa confere. Só acompanhando até chegar.</p>
+      <div class="field" style="max-width:320px;margin-bottom:8px;">
+        <input type="text" class="tabela-filtro" data-prefixo="Transito" placeholder="🔎 Filtrar linhas (qualquer coluna)...">
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr id="headTransito"></tr></thead><tbody id="bodyTransito"></tbody></table>
+      </div>
+      <div class="hint filtro-contador" data-prefixo="Transito"></div>
+      <div class="form-actions" style="margin-top:12px;">
+        <button type="button" class="btn secondary baixar-excel-btn" data-grupo="transito">📥 Baixar Excel</button>
+        <button type="button" class="btn secondary baixar-pdf-btn" data-grupo="transito">🧾 Baixar PDF</button>
+      </div>
+    </div>
+
+    <div class="card" id="resultVazioCard" style="display:none;">
+      <div class="empty-state">Nenhuma linha no relatório ainda.</div>
+    </div>
+
+    <!-- envio do relatorio completo (todos os grupos juntos) -->
+    <div class="card" id="envioCompletoCard" style="display:none;">
+      <div class="section-title">Enviar relatório completo por e-mail</div>
+      <p class="hint">Abre um rascunho no Outlook com os 3 relatórios juntos no corpo - revise e clique em Enviar por lá.</p>
+      <div class="field-row">
+        <div class="field">
+          <label for="emailPara">Destinatário(s)</label>
+          <input type="text" id="emailPara" placeholder="nome@seara.com.br; outro@seara.com.br">
+        </div>
+        <div class="field" style="max-width:200px;">
+          <label for="emailAnexar">Anexar planilha Excel?</label>
+          <select id="emailAnexar">
+            <option value="true">Sim</option>
+            <option value="false">Não</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" style="margin-top:8px;">
+        <label for="emailMensagem">Mensagem (opcional, aparece antes da tabela no corpo do e-mail)</label>
+        <textarea id="emailMensagem" rows="2" placeholder="Ex: Segue o status completo dos embarques de hoje."></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn secondary" id="enviarEmailBtn">✉️ Abrir rascunho no Outlook</button>
+        <span class="hint" id="emailMsg"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLANILHA E FILTROS -->
+  <div class="tab-panel" id="tab-planilha" style="display:none;">
+    <div class="card">
+      <div class="section-title">1. Planilha de embarques</div>
+      <p class="hint">
+        Coloque a planilha diária nesta pasta do projeto (ou escolha o arquivo onde preferir guardá-la no seu PC).
+      </p>
+      <div class="input-with-btn">
+        <input type="text" id="pastaSugerida" readonly>
+        <button type="button" class="btn secondary" id="abrirPastaBtn">📂 Abrir pasta</button>
+      </div>
+      <div class="input-with-btn" style="margin-top:10px;">
+        <input type="text" id="filePathInput" readonly placeholder="Nenhuma planilha escolhida ainda...">
+        <button type="button" class="btn secondary" id="pickFileBtn">📄 Escolher planilha</button>
+      </div>
+      <div class="form-actions" style="margin-top:8px;">
+        <button type="button" class="btn secondary" id="reprocessarPlanilhaBtn">🔄 Processar planilha atual</button>
+        <span class="hint">Já tem uma planilha escolhida? Use esse botão pra reler o arquivo (útil depois de atualizar a planilha no mesmo local, sem precisar escolher de novo).</span>
+      </div>
+      <div class="hint" id="pickFileMsg" style="margin-top:8px;"></div>
+
+      <div class="field" id="abaCard" style="display:none; max-width:320px; margin-top:12px;">
+        <label for="sheetNameSelect">Aba da planilha</label>
+        <select id="sheetNameSelect"></select>
+      </div>
+    </div>
+
+    <div class="card" id="colunasCard" style="display:none;">
+      <div class="section-title">2. Coluna da SPE</div>
+      <p class="hint">Qual coluna da planilha tem o número da SPE (usado pra cruzar com o Ravex).</p>
+      <div class="field" style="max-width:280px;">
+        <label for="speColumnSelect">Coluna da SPE</label>
+        <select id="speColumnSelect"></select>
+      </div>
+
+      <div class="section-title" style="margin-top:20px;">3. Colunas do relatório</div>
+      <p class="hint">Marque as colunas que você quer ver no relatório final - as demais ficam ocultas/ignoradas.</p>
+      <div class="coluna-checkbox-list" id="colunasCheckboxes"></div>
+
+      <div class="section-title" style="margin-top:20px;">4. Filtros</div>
+      <p class="hint">Só entram no relatório as linhas que passarem em <b>todos</b> os filtros abaixo.</p>
+      <div id="filtrosList"></div>
+      <div class="form-actions" style="margin-top:6px;">
+        <button type="button" class="btn secondary" id="addFiltroBtn">+ Adicionar filtro</button>
+      </div>
+
+      <div class="form-actions" style="margin-top:18px;">
+        <button type="button" class="btn" id="salvarConfigBtn">Salvar configuração</button>
+        <span class="save-msg" id="configMsg"></span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- LISTA DE SPE -->
+  <div class="tab-panel" id="tab-lista" style="display:none;">
+    <div class="card">
+      <div class="section-title">Buscar por uma lista de SPEs</div>
+      <p class="hint">
+        Sem planilha nenhuma: cole aqui as SPEs que você quer conferir (uma por linha, ou separadas por
+        vírgula/ponto-e-vírgula) e o painel busca cada uma no Ravex. O resultado aparece na aba "Relatório".
+      </p>
+      <div class="field">
+        <label for="listaSpes">SPEs</label>
+        <textarea id="listaSpes" rows="8" placeholder="33740911&#10;33607246&#10;33650166"></textarea>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn" id="buscarListaBtn">🔎 Buscar essas SPEs</button>
+        <span class="hint" id="listaMsg"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ENVIO (envio automatico) -->
+  <div class="tab-panel" id="tab-envio" style="display:none;">
+    <div class="card">
+      <div class="section-title">Envio automático (opcional)</div>
+      <p class="hint">
+        Desligado por padrão - o normal é você abrir o rascunho na aba "Relatório" e clicar em Enviar. Se ligar
+        aqui, todo dia no horário escolhido o painel roda a verificação da planilha de novo (dado fresco) e manda
+        o e-mail sozinho, sem abrir janela nenhuma, direto pros destinatários configurados.
+      </p>
+      <div class="field-row">
+        <div class="field">
+          <label for="autoDestinatarios">Destinatário(s) (separados por ;)</label>
+          <input type="text" id="autoDestinatarios" placeholder="nome@seara.com.br; outro@seara.com.br">
+        </div>
+        <div class="field" style="max-width:140px;">
+          <label for="autoHorario">Horário de envio</label>
+          <input type="time" id="autoHorario">
+        </div>
+        <div class="field" style="max-width:200px;">
+          <label for="autoLigado">Envio automático</label>
+          <select id="autoLigado">
+            <option value="false">Desligado (padrão)</option>
+            <option value="true">Ligado</option>
+          </select>
+        </div>
+        <div class="field" style="max-width:200px;">
+          <label for="autoAnexar">Anexar planilha Excel</label>
+          <select id="autoAnexar">
+            <option value="true">Sim (padrão)</option>
+            <option value="false">Não - só o texto no corpo</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn" id="salvarEnvioBtn">Salvar configuração de envio</button>
+        <span class="save-msg" id="envioMsg"></span>
+      </div>
+      <div class="hint" id="envioStatusMsg" style="margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <!-- CONFIGURACOES (horario do ravex, cores, categorias de status) -->
+  <div class="tab-panel" id="tab-config" style="display:none;">
     <div class="card">
       <div class="section-title">Configurações de horário</div>
       <div class="field-row">
@@ -62,23 +310,57 @@
     </div>
 
     <div class="card">
-      <div class="section-title">Tudo que já foi feito</div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Quando</th>
-              <th>Tipo</th>
-              <th>O que aconteceu</th>
-              <th>Detalhe</th>
-            </tr>
-          </thead>
-          <tbody id="atividadesBody"></tbody>
-        </table>
-        <div class="empty-state" id="atividadesVazio" style="display:none;">Nenhuma atividade registrada ainda.</div>
+      <div class="section-title">Cores</div>
+      <p class="hint">Vale pra tabela do relatório, planilha Excel exportada, PDF e e-mail.</p>
+      <div class="field-row">
+        <div class="field" style="max-width:160px;">
+          <label for="corGood">Verde (normal)</label>
+          <input type="color" id="corGood">
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label for="corWarning">Amarelo (atenção)</label>
+          <input type="color" id="corWarning">
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label for="corCritical">Vermelho (alerta)</label>
+          <input type="color" id="corCritical">
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label for="corCabecalhoFundo">Fundo do cabeçalho</label>
+          <input type="color" id="corCabecalhoFundo">
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label for="corCabecalhoTexto">Texto do cabeçalho</label>
+          <input type="color" id="corCabecalhoTexto">
+        </div>
+      </div>
+
+      <div class="section-title" style="margin-top:20px;">Quais status ficam de qual cor</div>
+      <p class="hint">
+        "Aguardando alocação", SPE não encontrada e sem sinal de GPS sempre ficam vermelhos (estão ligados a
+        funções do painel). Os demais status (ex: Faturada, Em viagem para destino, ou qualquer outro nome que
+        apareça no Ravex) você decide - um por linha.
+      </p>
+      <div class="field-row">
+        <div class="field">
+          <label for="statusVerdeText">Ficam VERDES (um por linha)</label>
+          <textarea id="statusVerdeText" rows="5" placeholder="Aguardando carregamento&#10;Faturada&#10;Em viagem para destino"></textarea>
+        </div>
+        <div class="field">
+          <label for="statusVermelhoText">Ficam VERMELHOS (um por linha)</label>
+          <textarea id="statusVermelhoText" rows="5" placeholder="Cancelada&#10;Bloqueada"></textarea>
+        </div>
+      </div>
+      <p class="hint">Qualquer status que não estiver em nenhuma das duas listas fica amarelo (atenção).</p>
+
+      <div class="form-actions" style="margin-top:12px;">
+        <button type="button" class="btn" id="salvarCoresBtn">Salvar cores e categorias</button>
+        <span class="save-msg" id="coresMsg"></span>
       </div>
     </div>
   </div>
+
+  <!-- ================= CABOTAGEM (original) ================= -->
 
   <!-- BUSCAR SPEs -->
   <div class="tab-panel" id="tab-buscar" style="display:none;">
@@ -238,9 +520,131 @@
     </div>
   </div>
 
+  <!-- ATIVAR NO TRAFEGUS (placa especifica, fora do fluxo da planilha) -->
+  <div class="tab-panel" id="tab-trafegus" style="display:none;">
+    <div class="card">
+      <div class="section-title">📡 Ativar rastreador no Trafegus</div>
+      <p class="hint">
+        Pra ativar uma placa específica sem precisar rodar a planilha inteira - faz login no Trafegus,
+        busca cada placa e clica em ativar se o rastreador estiver inativo. Mexe de verdade no site real.
+      </p>
+      <div class="field">
+        <label for="trafegusPlacas">Placas (uma por linha)</label>
+        <textarea id="trafegusPlacas" rows="4" placeholder="ABC1234&#10;DEF5678"></textarea>
+      </div>
+      <div class="form-actions" style="margin-bottom:6px;">
+        <button type="button" class="btn secondary" id="trafegusCarregarRelatorioBtn">📋 Carregar placas do relatório atual</button>
+        <span class="hint">Pega a placa de cada linha do relatório já processado (aba Relatório) - só o cavalo, ignora o que vem depois da "/".</span>
+      </div>
+      <div class="field-row">
+        <div class="field" style="max-width:260px;">
+          <label for="trafegusEsperaPlaca">Tempo de espera pra carregar cada placa (segundos)</label>
+          <input type="number" id="trafegusEsperaPlaca" value="60" min="10" max="180" step="5">
+        </div>
+      </div>
+      <p class="hint">Tem placa que carrega rápido, tem placa que demora mais - 60s (1 minuto) é o normal. Aumente se estiver dando "não confirmou" com frequência.</p>
+      <div class="form-actions">
+        <button type="button" class="btn secondary" id="trafegusAtivarBtn">📡 Iniciar ativação</button>
+        <button type="button" class="btn secondary" id="trafegusToggleVisivelBtn" data-visivel="true">👁️ Mostrar navegador: Sim</button>
+        <span class="hint" id="trafegusMsg"></span>
+      </div>
+      <p class="hint" id="trafegusVisivelHint">Com o navegador visível, uma janela abre na tela durante o processo - dá pra acompanhar, mas ela ocupa espaço até terminar. Desligue se quiser continuar usando o computador livremente enquanto roda.</p>
+      <pre id="trafegusLog" style="display:none; margin-top:10px; padding:14px; background:var(--surface-2); border-radius:var(--radius-sm); font-family: ui-monospace, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; color: var(--text-secondary); max-height:220px; overflow-y:auto;"></pre>
+    </div>
+
+    <div class="card" id="trafegusRelatorioCard" style="display:none;">
+      <div class="section-title">Relatório da ativação</div>
+      <div id="trafegusResultado"></div>
+    </div>
+  </div>
+
+  <!-- VERIFICACAO CADASTRAL (motorista por CPF / veiculo por placa, no Ravex) -->
+  <div class="tab-panel" id="tab-verificacao-cadastral" style="display:none;">
+    <div class="card">
+      <div class="section-title">🪪 Verificação cadastral - Motorista (CPF)</div>
+      <p class="hint">
+        Abre uma consulta de situação cadastral (ou de restrições) pro motorista no Ravex, espera a análise
+        e traz de volta a situação cadastral e a observação. Mexe de verdade no site real.
+      </p>
+      <div class="field">
+        <label for="motoristaCpfs">CPFs (um por linha, com ou sem pontuação)</label>
+        <textarea id="motoristaCpfs" rows="4" placeholder="30336761899&#10;12345678900"></textarea>
+      </div>
+      <div class="field">
+        <label>Tipo de consulta (marque uma ou as duas)</label>
+        <div class="field-row" style="align-items:center; gap:18px;">
+          <label style="display:flex; align-items:center; gap:6px; font-weight:normal;">
+            <input type="checkbox" id="motoristaTipoCadastral" checked style="width:auto;"> Consulta cadastral
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; font-weight:normal;">
+            <input type="checkbox" id="motoristaTipoRestricoes" checked style="width:auto;"> Consulta de restrições
+          </label>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field" style="max-width:260px;">
+          <label for="motoristaEsperaStatus">Espera antes de conferir resultado (segundos)</label>
+          <input type="number" id="motoristaEsperaStatus" value="90" min="10" max="300" step="5">
+        </div>
+      </div>
+      <p class="hint">A análise demora pra aparecer depois de criar a consulta - 90s (1min30s) é o normal, mas varia de dia pra dia. Se marcar as duas consultas, cada CPF roda as duas (mais demorado).</p>
+      <div class="form-actions">
+        <button type="button" class="btn secondary" id="motoristaVerificarBtn">🪪 Iniciar verificação</button>
+        <button type="button" class="btn secondary" id="motoristaToggleVisivelBtn" data-visivel="true">👁️ Mostrar navegador: Sim</button>
+        <span class="hint" id="motoristaMsg"></span>
+      </div>
+      <pre id="motoristaLog" style="display:none; margin-top:10px; padding:14px; background:var(--surface-2); border-radius:var(--radius-sm); font-family: ui-monospace, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; color: var(--text-secondary); max-height:220px; overflow-y:auto;"></pre>
+    </div>
+
+    <div class="card" id="motoristaRelatorioCard" style="display:none;">
+      <div class="section-title">Relatório - Motorista</div>
+      <div class="form-actions" style="margin-bottom:10px;">
+        <button type="button" class="btn secondary" id="motoristaBaixarExcelBtn">📥 Baixar Excel</button>
+      </div>
+      <div id="motoristaResultado"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">🪪 Verificação cadastral - Veículo (Placa)</div>
+      <p class="hint">
+        Mesma coisa, só que pra veículo: abre a consulta de situação cadastral no Ravex por placa, espera
+        a análise e traz de volta a situação cadastral e a observação.
+      </p>
+      <div class="field">
+        <label for="veiculoPlacas">Placas (uma por linha)</label>
+        <textarea id="veiculoPlacas" rows="4" placeholder="MKQ4176&#10;ABC1234"></textarea>
+      </div>
+      <div class="form-actions" style="margin-bottom:6px;">
+        <button type="button" class="btn secondary" id="veiculoCarregarRelatorioBtn">📋 Carregar placas do relatório atual</button>
+        <span class="hint">Pega a placa de cada linha do relatório já processado (aba Relatório) - só o cavalo, ignora o que vem depois da "/".</span>
+      </div>
+      <div class="field-row">
+        <div class="field" style="max-width:260px;">
+          <label for="veiculoEsperaStatus">Espera antes de conferir resultado (segundos)</label>
+          <input type="number" id="veiculoEsperaStatus" value="90" min="10" max="300" step="5">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn secondary" id="veiculoVerificarBtn">🪪 Iniciar verificação</button>
+        <button type="button" class="btn secondary" id="veiculoToggleVisivelBtn" data-visivel="true">👁️ Mostrar navegador: Sim</button>
+        <span class="hint" id="veiculoMsg"></span>
+      </div>
+      <pre id="veiculoLog" style="display:none; margin-top:10px; padding:14px; background:var(--surface-2); border-radius:var(--radius-sm); font-family: ui-monospace, Consolas, monospace; font-size:12px; line-height:1.6; white-space:pre-wrap; color: var(--text-secondary); max-height:220px; overflow-y:auto;"></pre>
+    </div>
+
+    <div class="card" id="veiculoRelatorioCard" style="display:none;">
+      <div class="section-title">Relatório - Veículo</div>
+      <div class="form-actions" style="margin-bottom:10px;">
+        <button type="button" class="btn secondary" id="veiculoBaixarExcelBtn">📥 Baixar Excel</button>
+      </div>
+      <div id="veiculoResultado"></div>
+    </div>
+  </div>
+
 </div>
 
 <script src="js/common.js"></script>
+<script src="js/status-diario.js"></script>
 <script src="js/cabotagem.js"></script>
 </body>
 </html>

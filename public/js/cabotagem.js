@@ -1,43 +1,8 @@
-startClock(document.getElementById('clock'), document.getElementById('dateLabel'));
+// startClock e a fiacao de abas (ativarTab) ficam em status-diario.js, que e
+// carregado nessa mesma pagina - um so lugar cuidando disso pra todas as
+// abas (as novas de Status Diario + as originais de Cabotagem abaixo)
 
-// ---------- abas ----------
-document.querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-    document.querySelectorAll('.tab-panel').forEach((p) => { p.style.display = 'none'; });
-    btn.classList.add('active');
-    document.getElementById(btn.dataset.tab).style.display = 'block';
-  });
-});
-
-const TIPO_ICON = {
-  ravex: '🌐',
-  cte: '🧾',
-  cabotagem: '🚢',
-  'spe-lookup': '🔎',
-};
-
-// ---------- atividades ----------
-async function loadAtividades() {
-  const body = document.getElementById('atividadesBody');
-  const vazio = document.getElementById('atividadesVazio');
-  try {
-    const atividades = await fetchJSON('/api/cabotagem/atividades');
-    vazio.style.display = atividades.length === 0 ? 'block' : 'none';
-    body.innerHTML = atividades.map((a) => `
-      <tr>
-        <td>${formatDateTime(a.time)}</td>
-        <td>${TIPO_ICON[a.tipo] || '•'} ${a.tipo}</td>
-        <td><span class="badge ${a.ok ? 'good' : 'critical'}">${a.ok ? '✅' : '⛔'} ${a.titulo}</span></td>
-        <td>${a.detalhe || '-'}</td>
-      </tr>
-    `).join('');
-  } catch (err) {
-    vazio.style.display = 'block';
-    vazio.textContent = `Erro ao carregar: ${err.message}`;
-  }
-}
-
+// ---------- configuracao de horario (Ravex) ----------
 async function loadSchedule() {
   const data = await fetchJSON('/api/cabotagem/schedule').catch(() => ({ autoRefreshMinutes: 10 }));
   document.getElementById('autoRefreshInput').value = data.autoRefreshMinutes || 10;
@@ -287,8 +252,6 @@ document.getElementById('emailsBuscarBtn').addEventListener('click', async () =>
   }
 });
 
-loadAtividades();
 loadSchedule();
 loadDiariaConfig();
 refreshDiariaStatus();
-setInterval(loadAtividades, 15000);

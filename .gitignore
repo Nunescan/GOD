@@ -10,13 +10,17 @@ config/secrets.json
 config/launcher.json
 config/cabotagemConfig.json
 config/schedule.json
-config/navios.json
+config/statusDiarioConfig.json
 
 # Dados baixados da planilha (tem informacao interna da empresa)
 data/downloads/*
 !data/downloads/.gitkeep
 data/cache/*
 !data/cache/.gitkeep
+
+# Planilha diaria de embarques (aba Status Diario) - dado interno da empresa
+data/status-diario/*
+!data/status-diario/.gitkeep
 
 # Suas notas e agenda - conteudo pessoal, fica so na sua maquina
 data/notas.json

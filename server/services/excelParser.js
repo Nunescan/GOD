@@ -14,21 +14,26 @@ const FIELD_KEYWORDS = {
   programacao: { include: ['programacao de transporte', 'programacao', 'nr programacao', 'numero da viagem', 'viagem'] },
   origem: { include: ['origem'] },
   destino: { include: ['destino'] },
-  posicaoAtual: { include: ['posicao atual', 'posicao'] },
+  // exclui "data" pra nao roubar a coluna "Data da posição" (que e outro
+  // campo, dataPosicao) so porque ela tambem contem a palavra "posicao"
+  posicaoAtual: { include: ['posicao atual', 'posicao'], exclude: ['data'] },
+  dataPosicao: { include: ['data da posicao', 'data posicao'] },
+  kmRestante: { include: ['km restante', 'km faltante', 'distancia restante'] },
+  velocidade: { include: ['velocidade'] },
   status: { include: ['status', 'situacao'] },
   motorista: { include: ['motorista'] },
-  // "placa" no Ravex e a placa do cavalo (unidade tratora) - exclui headers
-  // de carreta pra nao roubar a coluna errada quando os dois tem "placa" no nome
-  placa: { include: ['placa cavalo', 'placa'], exclude: ['carreta', 'reboque'] },
-  carreta: { include: ['carreta', 'reboque', 'placa carreta'] },
-  transportadora: { include: ['transportadora'] },
+  // "placa" no Ravex costuma vir so como "Cavalo" (sem a palavra "placa") -
+  // exclui "Nome Cavalo"/"Nome Carreta" (campos de exibicao, nao a placa)
+  placa: { include: ['placa cavalo', 'placa', 'cavalo'], exclude: ['carreta', 'reboque', 'nome cavalo'] },
+  carreta: { include: ['carreta', 'reboque', 'placa carreta'], exclude: ['nome carreta'] },
+  transportadora: { include: ['transportadora', 'transportador'] },
   previsaoChegada: { include: ['previsao de chegada', 'previsao chegada', 'data prevista', 'data de chegada'] },
   dataSaida: { include: ['data de saida', 'data saida', 'saida'] },
 };
 
 // Campos que sao datas de verdade - os demais nunca devem receber um valor
 // de data (se receberem, e sinal de que a coluna errada foi detectada).
-const DATE_FIELDS = new Set(['previsaoChegada', 'dataSaida']);
+const DATE_FIELDS = new Set(['previsaoChegada', 'dataSaida', 'dataPosicao']);
 
 function normalize(str) {
   return String(str || '')
@@ -144,6 +149,9 @@ async function normalizeRows(filePath, overrides = {}) {
       origem: formatField(get('origem'), 'origem'),
       destino: formatField(get('destino'), 'destino'),
       posicaoAtual: formatField(get('posicaoAtual'), 'posicaoAtual'),
+      dataPosicao: formatField(get('dataPosicao'), 'dataPosicao'),
+      kmRestante: formatField(get('kmRestante'), 'kmRestante'),
+      velocidade: formatField(get('velocidade'), 'velocidade'),
       status: formatField(get('status'), 'status'),
       motorista: formatField(get('motorista'), 'motorista'),
       placa: formatField(get('placa'), 'placa'),

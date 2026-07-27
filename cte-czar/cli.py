@@ -302,9 +302,11 @@ def cmd_buscar_emails(args):
 
 
 def cmd_enviar_email(args):
-    """Abre um rascunho de e-mail no Outlook, com o anexo ja anexado, pronto
-    pra voce revisar e clicar em Enviar. Nao envia sozinho de proposito -
-    enviar e-mail e uma acao que so voce deve confirmar."""
+    """Por padrao, abre um rascunho de e-mail no Outlook, com o anexo ja
+    anexado, pronto pra voce revisar e clicar em Enviar - nao envia sozinho de
+    proposito. Com --auto (usado so pelo envio automatico agendado do Status
+    Diario, que o usuario liga explicitamente numa tela de configuracao),
+    manda de verdade sem abrir janela nenhuma."""
     import pythoncom
     import win32com.client
 
@@ -318,8 +320,14 @@ def cmd_enviar_email(args):
     mail = outlook.CreateItem(0)  # 0 = olMailItem
     if args.para:
         mail.To = args.para
-    mail.Subject = args.assunto or "Planilha de Pagamentos CT-e"
-    mail.Body = args.corpo or ""
+    assunto = args.assunto or "Planilha de Pagamentos CT-e"
+    mail.Subject = assunto
+
+    if args.corpo_html_arquivo:
+        conteudo_html = Path(args.corpo_html_arquivo).read_text(encoding="utf-8")
+        mail.HTMLBody = conteudo_html
+    else:
+        mail.Body = args.corpo or ""
 
     if args.anexo:
         caminho_anexo = Path(args.anexo)
@@ -328,9 +336,18 @@ def cmd_enviar_email(args):
         else:
             mail.Attachments.Add(str(caminho_anexo))
 
-    mail.Display()  # so ABRE a janela - quem envia e voce
-    print("Rascunho aberto no Outlook. Revise e clique em Enviar por lá.")
-    _print_result({"tipo": "enviarEmail", "assunto": mail.Subject})
+    if args.auto:
+        if not args.para:
+            print("ERRO: envio automático precisa de pelo menos um destinatário (--para).")
+            return 1
+        destinatarios = args.para
+        mail.Send()
+        print(f"E-mail enviado automaticamente para: {destinatarios}")
+    else:
+        mail.Display()  # so ABRE a janela - quem envia e voce
+        print("Rascunho aberto no Outlook. Revise e clique em Enviar por lá.")
+
+    _print_result({"tipo": "enviarEmail", "assunto": assunto, "automatico": bool(args.auto)})
     return 0
 
 
@@ -372,7 +389,9 @@ def main():
     p_envio.add_argument("--para", help="Destinatário (opcional, pode preencher na hora)")
     p_envio.add_argument("--assunto")
     p_envio.add_argument("--corpo")
+    p_envio.add_argument("--corpo-html-arquivo", help="Caminho de um arquivo .html cujo conteudo vira o corpo formatado do e-mail (tem prioridade sobre --corpo)")
     p_envio.add_argument("--anexo", help="Caminho do arquivo a anexar")
+    p_envio.add_argument("--auto", action="store_true", help="Envia direto (mail.Send), sem abrir janela pra revisar - use com cuidado")
     p_envio.set_defaults(func=cmd_enviar_email)
 
     args = parser.parse_args()

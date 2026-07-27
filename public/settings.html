@@ -17,10 +17,8 @@
     <a class="nav-link" href="index.html">Início</a>
     <a class="nav-link" href="dashboard.html">Monitoramento</a>
     <a class="nav-link" href="mapa.html">Mapa</a>
-    <a class="nav-link" href="navios.html">Navios</a>
-    <a class="nav-link" href="cubagem.html">Cubagem</a>
-    <a class="nav-link" href="cte.html">CT-e</a>
     <a class="nav-link" href="cabotagem.html">Cabotagem</a>
+    <a class="nav-link" href="log.html">Log</a>
     <a class="nav-link" href="notas.html">Notas</a>
     <a class="nav-link active" href="settings.html">Configurações</a>
   </div>
@@ -57,21 +55,25 @@
   </div>
 
   <div class="card">
-    <div class="section-title">Rastreamento de navios (aba Navios)</div>
+    <div class="section-title">Credenciais do Trafegus</div>
     <p class="hint" style="margin:-4px 0 14px;">
-      Usa o <a href="https://aisstream.io" target="_blank" rel="noopener">aisstream.io</a> (gratuito) pra pegar a
-      posição dos navios da sua lista via AIS. Crie uma conta lá (sem cartão) e cole a API key aqui.
+      Usadas pela aba Cabotagem &gt; Status Diário &gt; Relatório, pra tentar ativar o rastreador das
+      placas sem sinal direto no Trafegus.
     </p>
-    <form id="aisForm">
+    <form id="trafegusForm">
       <div class="field-row">
         <div class="field">
-          <label for="aisApiKey">API key do aisstream.io</label>
-          <input type="password" id="aisApiKey" autocomplete="off" placeholder="•••••••• (deixe em branco pra manter a atual)">
+          <label for="trafegusUsername">Usuário</label>
+          <input type="text" id="trafegusUsername" autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="trafegusPassword">Senha</label>
+          <input type="password" id="trafegusPassword" autocomplete="new-password" placeholder="•••••••• (deixe em branco pra manter)">
         </div>
       </div>
       <div class="form-actions">
-        <button type="submit" class="btn">Salvar API key</button>
-        <span class="save-msg" id="aisMsg"></span>
+        <button type="submit" class="btn">Salvar credenciais</button>
+        <span class="save-msg" id="trafegusMsg"></span>
       </div>
     </form>
   </div>

@@ -13,22 +13,30 @@ const settingsRoutes = require('./routes/settings');
 const cteRoutes = require('./routes/cte');
 const cabotagemRoutes = require('./routes/cabotagem');
 const notasRoutes = require('./routes/notas');
-const naviosRoutes = require('./routes/navios');
-const cubagemRoutes = require('./routes/cubagem');
+const statusDiarioRoutes = require('./routes/statusDiario');
+const logRoutes = require('./routes/log');
 const activityLog = require('./services/activityLog');
 const schedule = require('./services/schedule');
-const aisTracker = require('./services/aisTracker');
 const cabotagemDaily = require('./services/cabotagemDaily');
+const statusDiario = require('./services/statusDiario');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4173', 10);
 const AUTO_REFRESH_MINUTES = schedule.getAutoRefreshMinutes();
 
+// rede de seguranca: um erro nao tratado em qualquer lugar (ex: uma rota que
+// esqueceu um try/catch, uma promise rejeitada sem .catch) nao pode derrubar
+// o servidor inteiro - so loga e continua rodando. Cada rota deve tratar seus
+// proprios erros; isso aqui e so o ultimo recurso.
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException] o servidor continua rodando, mas isso e um bug pra investigar:', err);
+});
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection] o servidor continua rodando, mas isso e um bug pra investigar:', err);
+});
+
 app.use(cors());
 app.use(express.json());
-app.use('/api/auth', authRoutes);
-app.use(requireAuth);
-app.use(express.static(path.resolve(__dirname, '../public')));
 
 // ---------- estado da automacao (em memoria) ----------
 const automationState = {
@@ -71,6 +79,26 @@ async function runAutomationAndRefresh(opts = {}) {
     automationState.running = false;
   }
 }
+
+// se o monitoramento estiver desatualizado (ou nunca rodou), atualiza
+// sozinho assim que alguem loga no painel - pedido explicito do usuario
+// pra nao precisar clicar em "atualizar" toda vez que entra
+const MONITORAMENTO_FRESCO_MINUTOS_LOGIN = 10;
+function monitoramentoEstaFrescoParaLogin() {
+  const cache = readCache();
+  if (!cache || !cache.updatedAt) return false;
+  const idadeMin = (Date.now() - new Date(cache.updatedAt).getTime()) / 60000;
+  return idadeMin < MONITORAMENTO_FRESCO_MINUTOS_LOGIN;
+}
+function atualizarRavexAoLogar() {
+  if (automationState.running || monitoramentoEstaFrescoParaLogin()) return;
+  console.log('[login] Monitoramento do Ravex desatualizado - atualizando automaticamente...');
+  runAutomationAndRefresh().catch((err) => console.error('[login] erro ao atualizar automaticamente:', err.message));
+}
+
+app.use('/api/auth', authRoutes(atualizarRavexAoLogar));
+app.use(requireAuth);
+app.use(express.static(path.resolve(__dirname, '../public')));
 
 // ---------- rotas ----------
 app.post('/api/automation/run', (req, res) => {
@@ -165,15 +193,13 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/cte', cteRoutes);
 app.use('/api/cabotagem', cabotagemRoutes);
 app.use('/api/notas', notasRoutes);
-app.use('/api/navios', naviosRoutes);
-app.use('/api/cubagem', cubagemRoutes);
+app.use('/api/status-diario', statusDiarioRoutes);
+app.use('/api/log', logRoutes);
 
 // binda so em localhost: este servidor guarda dados internos da empresa e
 // nao deve ficar acessivel por outros dispositivos na mesma rede
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`Servidor rodando em http://localhost:${PORT}`);
-
-  aisTracker.start();
 
   if (AUTO_REFRESH_MINUTES > 0) {
     setInterval(() => {
@@ -189,4 +215,20 @@ app.listen(PORT, '127.0.0.1', () => {
     console.log('[scheduler] Rodando verificacao diaria de cabotagem...');
     cabotagemDaily.rodar().catch((err) => console.error('[scheduler] erro na verificacao diaria:', err.message));
   }
+
+  // status diario de embarques: mesma ideia da cabotagem, mas a planilha e
+  // local (escolhida pelo usuario), entao so precisa ler e cruzar - sem
+  // depender do Outlook
+  const statusDiarioConfig = statusDiario.readConfig();
+  if (statusDiarioConfig && statusDiarioConfig.filePath && statusDiarioConfig.columnMap && !statusDiario.ranAlreadyToday()) {
+    console.log('[scheduler] Rodando status diario de embarques...');
+    statusDiario.rodar().catch((err) => console.error('[scheduler] erro no status diario:', err.message));
+  }
+
+  // envio automatico do status diario: so manda de verdade se o usuario
+  // ligou explicitamente (aba Status Diario) e configurou destinatario(s) e
+  // horario - confere a cada minuto se ja passou da hora e ainda nao mandou hoje
+  setInterval(() => {
+    statusDiario.verificarEnvioAutomatico().catch((err) => console.error('[scheduler] erro no envio automatico:', err.message));
+  }, 60 * 1000);
 });

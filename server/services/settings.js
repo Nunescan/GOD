@@ -37,15 +37,19 @@ function setRavexCredentials(username, password) {
   writeSecrets(s);
 }
 
-// --- chave da API de navios (aisstream.io) ---
-function getAisApiKey() {
+// --- credenciais do Trafegus (ativacao de rastreador) ---
+function getTrafegusCredentials() {
   const s = readSecrets();
-  return s.aisApiKey || process.env.AIS_API_KEY || '';
+  return {
+    username: s.trafegusUsername || '',
+    password: s.trafegusPassword || '',
+  };
 }
 
-function setAisApiKey(key) {
+function setTrafegusCredentials(username, password) {
   const s = readSecrets();
-  s.aisApiKey = key;
+  if (username !== undefined && username !== null) s.trafegusUsername = username;
+  if (password) s.trafegusPassword = password; // string vazia = manter a atual
   writeSecrets(s);
 }
 
@@ -79,8 +83,8 @@ function verifyAppPassword(password) {
 module.exports = {
   getRavexCredentials,
   setRavexCredentials,
-  getAisApiKey,
-  setAisApiKey,
+  getTrafegusCredentials,
+  setTrafegusCredentials,
   isAppPasswordConfigured,
   setAppPassword,
   verifyAppPassword,

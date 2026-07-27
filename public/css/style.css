@@ -53,11 +53,24 @@ body {
     radial-gradient(circle at 85% 8%, rgba(212, 175, 55, 0.05) 0%, transparent 35%),
     radial-gradient(circle at 85% 10%, #0e1a24 0%, transparent 40%),
     var(--page);
+  background-size: 180% 180%;
+  animation: fundoDerivando 40s ease-in-out infinite;
   color: var(--text-primary);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+/* brilho de fundo bem sutil derivando devagar - mesmos gradientes que ja
+   existiam, so com as posicoes animadas (nada novo aparece, so "respira") */
+@keyframes fundoDerivando {
+  0%, 100% { background-position: 0% 0%, 100% 0%, 100% 0%, 0 0; }
+  50% { background-position: 8% 6%, 92% 10%, 90% 14%, 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body { animation: none; }
 }
 
 a { color: inherit; text-decoration: none; }
@@ -545,7 +558,7 @@ tbody tr:hover { background: var(--surface-2); }
   letter-spacing: 0.03em;
 }
 
-.field input, .field select {
+.field input, .field select, .field textarea {
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -554,9 +567,10 @@ tbody tr:hover { background: var(--surface-2); }
   font-size: 14px;
   outline: none;
   transition: border-color 0.12s ease;
+  font-family: inherit;
 }
 
-.field input:focus, .field select:focus { border-color: var(--brand-gold); }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--brand-gold); }
 .field .hint { font-size: 12px; color: var(--muted); }
 
 .field-row {
@@ -726,3 +740,26 @@ tbody tr:hover { background: var(--surface-2); }
 .agenda-item .texto { flex: 1; font-size: 14px; }
 .agenda-item .data-badge { font-size: 12px; color: var(--brand-gold-bright); font-variant-numeric: tabular-nums; }
 .agenda-item input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; accent-color: var(--brand-gold); }
+
+/* ---------- Status Diario: colunas, filtros, tabela editavel ---------- */
+.coluna-checkbox-list { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.coluna-checkbox { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+.coluna-checkbox input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--brand-gold); }
+
+.filtro-row { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 10px; flex-wrap: wrap; }
+.filtro-row .field { min-width: 160px; flex: 1; }
+.filtro-valor-wrap { display: flex; gap: 8px; flex: 1; min-width: 160px; }
+.filtro-valor-wrap .field { min-width: 140px; }
+
+tbody td[contenteditable="true"] { cursor: text; white-space: normal; }
+tbody td[contenteditable="true"]:focus { outline: 2px solid var(--brand-gold); outline-offset: -2px; background: var(--surface-2); }
+tbody td.status-cell.good { background: var(--status-good-soft); color: var(--status-good); font-weight: 600; }
+tbody td.status-cell.warning { background: var(--status-warning-soft); color: var(--status-warning); font-weight: 600; }
+tbody td.status-cell.critical, tbody td.status-cell.bad { background: var(--status-critical-soft); color: var(--status-critical); font-weight: 600; }
+
+.detalhe-painel { padding: 14px 16px; background: var(--surface-2); border-radius: var(--radius-sm); }
+.alerta-linha { background: var(--status-critical-soft); color: var(--status-critical); padding: 10px 14px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+.ravex-completo { font-size: 13px; margin-bottom: 12px; }
+.ravex-completo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; margin-top: 8px; color: var(--text-secondary); }
+.ravex-completo-grid .k { color: var(--muted); }
+.alocar-form { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; }

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log - Cesar Augusto</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-brand">
+    <div class="brand-mark">CA</div>
+    <div class="brand-name">CESAR<span class="thin"> AUGUSTO</span></div>
+  </div>
+  <div class="nav-links">
+    <a class="nav-link" href="index.html">Início</a>
+    <a class="nav-link" href="dashboard.html">Monitoramento</a>
+    <a class="nav-link" href="mapa.html">Mapa</a>
+    <a class="nav-link" href="cabotagem.html">Cabotagem</a>
+    <a class="nav-link active" href="log.html">Log</a>
+    <a class="nav-link" href="notas.html">Notas</a>
+    <a class="nav-link" href="settings.html">Configurações</a>
+  </div>
+  <div class="nav-spacer"></div>
+  <div class="nav-clock">
+    <div id="clock"></div>
+    <div id="dateLabel"></div>
+  </div>
+  <button class="icon-btn" id="logoutBtn" title="Sair">⏻</button>
+</nav>
+
+<div class="page">
+
+  <div class="card">
+    <div class="status-strip">
+      <div class="info">Última atividade: <b id="ultimaAtividade">--</b></div>
+      <div class="nav-spacer"></div>
+      <button class="btn secondary" id="atualizarBtn">🔄 Atualizar</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Tudo que já foi feito</div>
+    <p class="hint">Histórico completo do painel: atualizações do Ravex, CT-e, Cabotagem, Status Diário, alocações e mais.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Quando</th>
+            <th>Tipo</th>
+            <th>O que aconteceu</th>
+            <th>Detalhe</th>
+          </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+      <div class="empty-state" id="logVazio" style="display:none;">Nenhuma atividade registrada ainda.</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/common.js"></script>
+<script src="js/log.js"></script>
+</body>
+</html>

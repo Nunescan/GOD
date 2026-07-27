@@ -1,6 +1,7 @@
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const activityLog = require('./activityLog');
 
 // "CZAR" e o programa de CT-e que ja existia antes deste painel - agora e um
@@ -128,10 +129,29 @@ module.exports = {
     ['buscar-emails', '--pasta', pasta, ...(palavras ? ['--palavras', palavras] : []), '--limite', String(limite || 50)],
     `Buscar e-mails - ${pasta}`
   ),
-  enviarEmail: (para, assunto, corpo, anexo) => run(
-    ['enviar-email', ...(para ? ['--para', para] : []), ...(assunto ? ['--assunto', assunto] : []), ...(corpo ? ['--corpo', corpo] : []), ...(anexo ? ['--anexo', anexo] : [])],
-    'Abrir rascunho de e-mail'
-  ),
+  // automatico=true manda de verdade (mail.Send(), sem abrir janela) - so usado
+  // pelo envio automatico agendado (statusDiario.js), sempre desligado por
+  // padrao. O fluxo manual (draft pra revisar) nunca passa esse parametro.
+  // corpoHtml=true manda "corpo" como HTMLBody (tabela formatada) em vez de
+  // texto puro - o conteudo vai por arquivo temporario (nao por argumento de
+  // linha de comando) pra nao ter problema com aspas/quebra de linha do HTML.
+  enviarEmail: (para, assunto, corpo, anexo, automatico, corpoHtml) => {
+    const args = ['enviar-email'];
+    if (para) args.push('--para', para);
+    if (assunto) args.push('--assunto', assunto);
+    if (corpo) {
+      if (corpoHtml) {
+        const tmpFile = path.join(os.tmpdir(), `status-diario-corpo-${Date.now()}-${Math.round(Math.random() * 1e6)}.html`);
+        fs.writeFileSync(tmpFile, corpo, 'utf-8');
+        args.push('--corpo-html-arquivo', tmpFile);
+      } else {
+        args.push('--corpo', corpo);
+      }
+    }
+    if (anexo) args.push('--anexo', anexo);
+    if (automatico) args.push('--auto');
+    return run(args, automatico ? 'Enviar e-mail automaticamente' : 'Abrir rascunho de e-mail');
+  },
   stop,
   getStatus,
   isInstalled,

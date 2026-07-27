@@ -46,39 +46,41 @@ ravexForm.addEventListener('submit', async (e) => {
   }
 });
 
-// ---------- API key do AIS (rastreamento de navios) ----------
-const aisForm = document.getElementById('aisForm');
-const aisApiKey = document.getElementById('aisApiKey');
-const aisMsg = document.getElementById('aisMsg');
+// ---------- credenciais do trafegus ----------
+const trafegusForm = document.getElementById('trafegusForm');
+const trafegusUsername = document.getElementById('trafegusUsername');
+const trafegusPassword = document.getElementById('trafegusPassword');
+const trafegusMsg = document.getElementById('trafegusMsg');
 
-async function loadAisSettings() {
+async function loadTrafegusSettings() {
   try {
-    const data = await fetchJSON('/api/settings/ais-key');
-    aisApiKey.placeholder = data.hasKey
+    const data = await fetchJSON('/api/settings/trafegus');
+    trafegusUsername.value = data.username || '';
+    trafegusPassword.placeholder = data.hasPassword
       ? '•••••••• (deixe em branco pra manter a atual)'
-      : 'Cole aqui a API key do aisstream.io';
-  } catch {
-    // silencioso
+      : 'Digite a senha do Trafegus';
+  } catch (err) {
+    trafegusMsg.textContent = `Erro ao carregar: ${err.message}`;
+    trafegusMsg.classList.add('error');
   }
 }
 
-aisForm.addEventListener('submit', async (e) => {
+trafegusForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!aisApiKey.value.trim()) return;
-  aisMsg.textContent = '';
-  aisMsg.classList.remove('error');
+  trafegusMsg.textContent = '';
+  trafegusMsg.classList.remove('error');
   try {
-    await fetchJSON('/api/settings/ais-key', {
+    await fetchJSON('/api/settings/trafegus', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ apiKey: aisApiKey.value.trim() }),
+      body: JSON.stringify({ username: trafegusUsername.value.trim(), password: trafegusPassword.value }),
     });
-    aisApiKey.value = '';
-    aisMsg.textContent = 'Salvo! Conectando ao rastreamento de navios...';
-    await loadAisSettings();
+    trafegusPassword.value = '';
+    trafegusMsg.textContent = 'Salvo!';
+    await loadTrafegusSettings();
   } catch (err) {
-    aisMsg.textContent = err.message;
-    aisMsg.classList.add('error');
+    trafegusMsg.textContent = err.message;
+    trafegusMsg.classList.add('error');
   }
 });
 
@@ -348,7 +350,7 @@ document.getElementById('saveShortcutBtn').addEventListener('click', async () =>
 
 selectIcon('🔗');
 loadRavexSettings();
-loadAisSettings();
+loadTrafegusSettings();
 loadColumnMap();
 loadAppPasswordState();
 loadShortcuts();

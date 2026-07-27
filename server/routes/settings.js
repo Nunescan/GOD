@@ -24,16 +24,15 @@ router.post('/ravex', (req, res) => {
   res.json({ ok: true });
 });
 
-router.get('/ais-key', (req, res) => {
-  res.json({ hasKey: Boolean(settings.getAisApiKey()) });
+router.get('/trafegus', (req, res) => {
+  const { username, password } = settings.getTrafegusCredentials();
+  res.json({ username, hasPassword: Boolean(password) });
 });
 
-router.post('/ais-key', (req, res) => {
-  const { apiKey } = req.body || {};
-  if (!apiKey) return res.status(400).json({ ok: false, error: 'Informe a API key' });
-  settings.setAisApiKey(apiKey);
-  const aisTracker = require('../services/aisTracker');
-  aisTracker.restart();
+router.post('/trafegus', (req, res) => {
+  const { username, password } = req.body || {};
+  if (!username) return res.status(400).json({ ok: false, error: 'Informe o usuário' });
+  settings.setTrafegusCredentials(username, password);
   res.json({ ok: true });
 });
 
