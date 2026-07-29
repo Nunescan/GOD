@@ -51,14 +51,33 @@ function limparCpf(cpf) {
 // barra lateral em vez de escolher a opcao certa)
 // indice: 0 = primeira opcao da lista, 1 = segunda, etc (usado pro campo
 // "Tipo" - "Consulta cadastral" e a 1a opcao, "Consulta de restrições" e a 2a)
+//
+// BUG CORRIGIDO: pro campo de pessoa (busca em ~74 mil registros), a lista
+// abre com um resultado PROVISORIO (ou a lista anterior, ainda de pe) antes
+// da busca de verdade terminar - o codigo clicava nesse primeiro item cedo
+// demais, pegando o item errado (visualmente aparecia certo, sumia rapido e
+// trocava pra outro, exatamente como reportado). Correcao: espera o
+// indicador de carregamento do DevExtreme (.dx-loadpanel-content, mesmo
+// usado no ravexClient.js pra grade) sumir ANTES de confiar na lista.
 async function clicarPrimeiraSugestao(page, input, timeoutMs, indice = 0) {
   await page.waitForTimeout(150); // folga curta pro aria-owns ser setado
+  await page.locator('.dx-loadpanel-content').waitFor({ state: 'hidden', timeout: timeoutMs }).catch(() => {});
   const popupId = await input.getAttribute('aria-owns').catch(() => null);
   const lista = popupId
     ? page.locator(`#${popupId} .dx-list-item`)
     : page.locator('.dx-selectbox-popup .dx-list-item, .dx-dropdowneditor-overlay .dx-list-item');
   const item = lista.nth(indice);
   await item.waitFor({ state: 'visible', timeout: timeoutMs });
+  // ainda assim, garante que a lista parou de mudar antes de clicar - espera
+  // o texto do primeiro item ficar igual em duas leituras seguidas (se
+  // ainda estiver trocando de conteudo, espera mais um pouco e le de novo)
+  let textoAnterior = null;
+  for (let tentativa = 0; tentativa < 6; tentativa += 1) {
+    const textoAtual = (await item.textContent().catch(() => null)) || '';
+    if (textoAtual && textoAtual === textoAnterior) break;
+    textoAnterior = textoAtual;
+    await page.waitForTimeout(250);
+  }
   await item.click();
 }
 

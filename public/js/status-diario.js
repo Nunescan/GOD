@@ -658,7 +658,8 @@ document.querySelectorAll('.enviar-email-btn').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const card = btn.closest('.card');
     const para = card.querySelector('.email-para').value;
-    const anexar = card.querySelector('.email-anexar').value === 'true';
+    const anexarExcel = card.querySelector('.email-anexar').value === 'true';
+    const anexarPdf = card.querySelector('.email-anexar-pdf').value === 'true';
     const mensagem = card.querySelector('.email-mensagem').value;
     const msg = card.querySelector('.email-msg');
     const prefixo = btn.dataset.grupo.charAt(0).toUpperCase() + btn.dataset.grupo.slice(1);
@@ -668,7 +669,7 @@ document.querySelectorAll('.enviar-email-btn').forEach((btn) => {
       await fetchJSON('/api/status-diario/enviar-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ para, anexar, grupo: btn.dataset.grupo, spes, mensagem }),
+        body: JSON.stringify({ para, anexarExcel, anexarPdf, grupo: btn.dataset.grupo, spes, mensagem }),
       });
       msg.textContent = 'Rascunho aberto no Outlook - revise e clique em Enviar.';
     } catch (err) {
@@ -723,7 +724,8 @@ document.getElementById('buscarListaBtn').addEventListener('click', async () => 
 document.getElementById('enviarEmailBtn').addEventListener('click', async () => {
   const msg = document.getElementById('emailMsg');
   const para = document.getElementById('emailPara').value;
-  const anexar = document.getElementById('emailAnexar').value === 'true';
+  const anexarExcel = document.getElementById('emailAnexar').value === 'true';
+  const anexarPdf = document.getElementById('emailAnexarPdf').value === 'true';
   const mensagem = document.getElementById('emailMensagem').value;
   // se qualquer uma das 3 tabelas estiver com filtro de busca ativo, manda so
   // as SPEs visiveis nelas - senao manda o relatorio completo de sempre
@@ -734,7 +736,7 @@ document.getElementById('enviarEmailBtn').addEventListener('click', async () => 
     await fetchJSON('/api/status-diario/enviar-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ para, anexar, spes, mensagem }),
+      body: JSON.stringify({ para, anexarExcel, anexarPdf, spes, mensagem }),
     });
     msg.textContent = 'Rascunho aberto no Outlook - revise e clique em Enviar.';
   } catch (err) {
@@ -754,6 +756,7 @@ document.getElementById('salvarEnvioBtn').addEventListener('click', async () => 
         envioAutomatico: document.getElementById('autoLigado').value === 'true',
         horaEnvio: document.getElementById('autoHorario').value,
         anexarExcel: document.getElementById('autoAnexar').value === 'true',
+        anexarPdf: document.getElementById('autoAnexarPdf').value === 'true',
       }),
     });
     envioMsg.textContent = 'Salvo!';
@@ -783,6 +786,7 @@ async function carregarStatus() {
   document.getElementById('autoHorario').value = status.horaEnvio || '';
   document.getElementById('autoLigado').value = String(Boolean(status.envioAutomatico));
   document.getElementById('autoAnexar').value = String(status.anexarExcel !== false);
+  document.getElementById('autoAnexarPdf').value = String(Boolean(status.anexarPdf));
   if (status.destinatarios && !document.getElementById('emailPara').value) {
     document.getElementById('emailPara').value = status.destinatarios;
   }

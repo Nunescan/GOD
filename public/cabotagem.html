@@ -86,6 +86,7 @@
       <div class="field-row" style="margin-top:10px;">
         <div class="field"><label>Destinatário(s)</label><input type="text" class="email-para" placeholder="nome@seara.com.br"></div>
         <div class="field" style="max-width:160px;"><label>Anexar Excel?</label><select class="email-anexar"><option value="true">Sim</option><option value="false">Não</option></select></div>
+        <div class="field" style="max-width:160px;"><label>Anexar PDF?</label><select class="email-anexar-pdf"><option value="false">Não</option><option value="true">Sim</option></select></div>
       </div>
       <div class="field" style="margin-top:8px;">
         <label>Mensagem (opcional, aparece antes da tabela no corpo do e-mail)</label>
@@ -115,6 +116,7 @@
       <div class="field-row" style="margin-top:10px;">
         <div class="field"><label>Destinatário(s)</label><input type="text" class="email-para" placeholder="nome@seara.com.br"></div>
         <div class="field" style="max-width:160px;"><label>Anexar Excel?</label><select class="email-anexar"><option value="true">Sim</option><option value="false">Não</option></select></div>
+        <div class="field" style="max-width:160px;"><label>Anexar PDF?</label><select class="email-anexar-pdf"><option value="false">Não</option><option value="true">Sim</option></select></div>
       </div>
       <div class="field" style="margin-top:8px;">
         <label>Mensagem (opcional, aparece antes da tabela no corpo do e-mail)</label>
@@ -161,6 +163,13 @@
           <select id="emailAnexar">
             <option value="true">Sim</option>
             <option value="false">Não</option>
+          </select>
+        </div>
+        <div class="field" style="max-width:200px;">
+          <label for="emailAnexarPdf">Anexar PDF?</label>
+          <select id="emailAnexarPdf">
+            <option value="false">Não</option>
+            <option value="true">Sim</option>
           </select>
         </div>
       </div>
@@ -278,6 +287,13 @@
           <select id="autoAnexar">
             <option value="true">Sim (padrão)</option>
             <option value="false">Não - só o texto no corpo</option>
+          </select>
+        </div>
+        <div class="field" style="max-width:200px;">
+          <label for="autoAnexarPdf">Anexar PDF</label>
+          <select id="autoAnexarPdf">
+            <option value="false">Não (padrão)</option>
+            <option value="true">Sim</option>
           </select>
         </div>
       </div>

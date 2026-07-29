@@ -233,7 +233,7 @@ function kmRestanteNumero(match) {
 const KM_CHEGANDO_LIMITE = 10;
 
 // de 0 a 10km do destino conta como "chegando" - fica verde, status vira
-// "Ag carregar", e a coluna de data de chegada (se existir no relatorio) e
+// "Aguardando carregar", e a coluna de data de chegada (se existir no relatorio) e
 // atualizada pra hoje
 function chegandoAoDestino(match) {
   const km = kmRestanteNumero(match);
@@ -449,7 +449,7 @@ function processarSpe({ spe, colunas, speColuna, valoresPlanilha, cfg, bySpe }) 
   entry['Posição atual'] = (match && match.posicaoAtual) ? match.posicaoAtual : '';
   entry['KM restante'] = formatarKmRestante(match);
   entry._encontrado = encontrado;
-  entry._status = chegando ? 'Ag carregar' : statusBase;
+  entry._status = chegando ? 'Aguardando carregar' : statusBase;
   entry._statusClasse = classificarStatus(statusBase, encontrado, match, cfg, chegando);
   entry._alerta = motivoAlerta(statusBase, encontrado, match, cfg);
   entry._espelhamentoAlerta = motivoEspelhamento(match);
@@ -585,7 +585,7 @@ function lookupSpeManual(textoLista) {
     entry['Posição atual'] = match ? (match.posicaoAtual || '') : '';
     entry['KM restante'] = formatarKmRestante(match);
     entry._encontrado = encontrado;
-    entry._status = chegando ? 'Ag carregar' : statusBase;
+    entry._status = chegando ? 'Aguardando carregar' : statusBase;
     entry._statusClasse = classificarStatus(statusBase, encontrado, match, cfg, chegando);
     entry._alerta = motivoAlerta(statusBase, encontrado, match, cfg);
     entry._espelhamentoAlerta = motivoEspelhamento(match);
@@ -744,6 +744,7 @@ function getStatus() {
     envioAutomatico: cfg ? Boolean(cfg.envioAutomatico) : false,
     horaEnvio: cfg ? cfg.horaEnvio || '' : '',
     anexarExcel: cfg ? cfg.anexarExcel !== false : true,
+    anexarPdf: cfg ? Boolean(cfg.anexarPdf) : false,
     lastAutoSendDate: cfg ? cfg.lastAutoSendDate || null : null,
     statusVerde: (cfg && cfg.statusVerde && cfg.statusVerde.length) ? cfg.statusVerde : STATUS_VERDE_PADRAO,
     statusVermelho: cfg ? cfg.statusVermelho || [] : [],
@@ -835,21 +836,11 @@ async function gerarPlanilhaBonita(resultado) {
     critical: { fill: hexParaArgb(hexParaSuave(cores.critical)), font: hexParaArgb(cores.critical) },
   };
 
-  sheet.mergeCells(1, 1, 1, headers.length);
-  const title = sheet.getCell(1, 1);
-  title.value = `📋 Status Diário de Embarques - ${new Date(resultado.geradoEm).toLocaleDateString('pt-BR')}`;
-  title.font = { bold: true, size: 15, color: { argb: hexParaArgb(cores.cabecalhoFundo) } };
-  title.alignment = { vertical: 'middle', horizontal: 'left' };
-  sheet.getRow(1).height = 28;
-
-  sheet.mergeCells(2, 1, 2, headers.length);
-  const subtitulo = sheet.getCell(2, 1);
-  const dataFormatada = new Date(resultado.geradoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  subtitulo.value = `Gerado em ${dataFormatada} — ${resultado.total} carga(s), ${resultado.encontrados} no Ravex, ${resultado.naoEncontrados} não encontrada(s)`;
-  subtitulo.font = { italic: true, size: 10, color: { argb: 'FF888888' } };
-  sheet.getRow(2).height = 18;
-
-  const headerRow = sheet.getRow(3);
+  // SEM linhas de titulo mescladas no topo de proposito: celula mesclada
+  // atravessando todas as colunas cola tosco/quebrado quando o usuario
+  // seleciona a planilha inteira e cola direto no corpo de um e-mail
+  // (pedido explicito do usuario). O cabecalho da tabela ja fica na linha 1.
+  const headerRow = sheet.getRow(1);
   headerRow.values = headers;
   headerRow.height = 24;
   headerRow.eachCell((cell) => {
@@ -859,7 +850,7 @@ async function gerarPlanilhaBonita(resultado) {
   });
 
   resultado.resultados.forEach((r, i) => {
-    const row = sheet.getRow(i + 4);
+    const row = sheet.getRow(i + 2);
     row.values = [...resultado.colunas.map((c) => r[c] || ''), r._status || ''];
     row.height = 20;
     const zebra = i % 2 === 1 ? 'FFF5F5F5' : 'FFFFFFFF';
@@ -876,15 +867,18 @@ async function gerarPlanilhaBonita(resultado) {
     statusCell.font = { bold: true, color: { argb: cor.font } };
   });
 
-  const linhaRodape = resultado.resultados.length + 5;
-  sheet.mergeCells(linhaRodape, 1, linhaRodape, headers.length);
+  // rodape SEM mesclar (mesmo motivo do titulo) - so 1 celula, nunca fica
+  // esquisito ao colar, e fica bem abaixo dos dados (fora do que normalmente
+  // se seleciona pra copiar so a tabela)
+  const linhaRodape = resultado.resultados.length + 3;
   const rodape = sheet.getCell(linhaRodape, 1);
-  rodape.value = 'Gerado automaticamente pelo Painel Cesar Augusto (sistema de monitoramento de cargas).';
+  rodape.value = `Gerado em ${new Date(resultado.geradoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })} pelo Painel Cesar Augusto (sistema de monitoramento de cargas).`;
   rodape.font = { italic: true, size: 9, color: { argb: 'FFAAAAAA' } };
 
   headers.forEach((h, idx) => { sheet.getColumn(idx + 1).width = Math.min(Math.max(h.length + 6, 12), 34); });
-  sheet.views = [{ state: 'frozen', ySplit: 3 }];
-  sheet.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: headers.length } };
+  sheet.views = [{ state: 'frozen', ySplit: 1 }];
+  // sem autoFilter de proposito - pedido do usuario pra dar pra selecionar e
+  // colar a tabela inteira num e-mail sem as setinhas de filtro sobrando
 
   fs.mkdirSync(STATUS_DIARIO_DIR, { recursive: true });
   const outputPath = path.join(STATUS_DIARIO_DIR, `status-diario_${resultado.geradoEm.slice(0, 10)}.xlsx`);
@@ -991,8 +985,9 @@ async function verificarEnvioAutomatico() {
   const resultado = await rodar();
   if (!resultado.ok) return;
 
-  const anexarExcel = cfg.anexarExcel !== false;
-  const anexoPath = anexarExcel ? await gerarPlanilhaBonita(resultado) : null;
+  const anexos = [];
+  if (cfg.anexarExcel !== false) anexos.push(await gerarPlanilhaBonita(resultado));
+  if (cfg.anexarPdf) anexos.push(await gerarPdf(resultado));
   const hoje = new Date().toLocaleDateString('pt-BR');
   const assunto = `Status Diário de Embarques - ${hoje}`;
   const corpoHtml = gerarEmailHtml(resultado);
@@ -1004,7 +999,7 @@ async function verificarEnvioAutomatico() {
   writeConfig(atual);
 
   const cteRunner = require('./cteRunner');
-  const start = cteRunner.enviarEmail(cfg.destinatarios, assunto, corpoHtml, anexoPath, true);
+  const start = cteRunner.enviarEmail(cfg.destinatarios, assunto, corpoHtml, anexos, true);
   if (!start.ok) {
     activityLog.add({ tipo: 'status-diario', titulo: 'Falha ao enviar e-mail automático', detalhe: start.error, ok: false });
     return;

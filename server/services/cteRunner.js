@@ -135,6 +135,8 @@ module.exports = {
   // corpoHtml=true manda "corpo" como HTMLBody (tabela formatada) em vez de
   // texto puro - o conteudo vai por arquivo temporario (nao por argumento de
   // linha de comando) pra nao ter problema com aspas/quebra de linha do HTML.
+  // anexo aceita um caminho unico (string) ou uma lista de caminhos (array) -
+  // uma flag --anexo por arquivo, o cli.py junta tudo no mesmo rascunho.
   enviarEmail: (para, assunto, corpo, anexo, automatico, corpoHtml) => {
     const args = ['enviar-email'];
     if (para) args.push('--para', para);
@@ -148,7 +150,8 @@ module.exports = {
         args.push('--corpo', corpo);
       }
     }
-    if (anexo) args.push('--anexo', anexo);
+    const anexos = Array.isArray(anexo) ? anexo : (anexo ? [anexo] : []);
+    anexos.filter(Boolean).forEach((caminho) => args.push('--anexo', caminho));
     if (automatico) args.push('--auto');
     return run(args, automatico ? 'Enviar e-mail automaticamente' : 'Abrir rascunho de e-mail');
   },

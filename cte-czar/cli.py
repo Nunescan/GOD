@@ -329,10 +329,10 @@ def cmd_enviar_email(args):
     else:
         mail.Body = args.corpo or ""
 
-    if args.anexo:
-        caminho_anexo = Path(args.anexo)
+    for anexo in (args.anexo or []):
+        caminho_anexo = Path(anexo)
         if not caminho_anexo.exists():
-            print(f"Aviso: anexo não encontrado ({caminho_anexo}), abrindo sem anexo.")
+            print(f"Aviso: anexo não encontrado ({caminho_anexo}), pulando esse.")
         else:
             mail.Attachments.Add(str(caminho_anexo))
 
@@ -390,7 +390,7 @@ def main():
     p_envio.add_argument("--assunto")
     p_envio.add_argument("--corpo")
     p_envio.add_argument("--corpo-html-arquivo", help="Caminho de um arquivo .html cujo conteudo vira o corpo formatado do e-mail (tem prioridade sobre --corpo)")
-    p_envio.add_argument("--anexo", help="Caminho do arquivo a anexar")
+    p_envio.add_argument("--anexo", action="append", help="Caminho do arquivo a anexar (repita a flag pra anexar mais de um)")
     p_envio.add_argument("--auto", action="store_true", help="Envia direto (mail.Send), sem abrir janela pra revisar - use com cuidado")
     p_envio.set_defaults(func=cmd_enviar_email)
 

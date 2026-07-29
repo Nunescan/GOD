@@ -180,15 +180,23 @@ router.post('/enviar-email', async (req, res) => {
     if (!cfg || !cfg.lastResult || !cfg.lastResult.ok) {
       return res.status(400).json({ ok: false, error: 'Rode a verificação antes de gerar o e-mail' });
     }
-    const { para, anexar, grupo, spes, mensagem, assunto: assuntoCustom } = req.body || {};
+    const { para, anexar, anexarExcel, anexarPdf, grupo, spes, mensagem, assunto: assuntoCustom } = req.body || {};
     const resultado = statusDiario.filtrarPorSpes(statusDiario.filtrarPorGrupo(cfg.lastResult, grupo), spes);
-    const querAnexar = anexar !== undefined ? Boolean(anexar) : cfg.anexarExcel !== false;
-    const anexoPath = querAnexar ? await statusDiario.gerarPlanilhaBonita(resultado) : null;
+    // anexarExcel/anexarPdf sao independentes - da pra mandar so um, os dois,
+    // ou nenhum. "anexar" (sem sufixo) continua funcionando como antes, so
+    // pro Excel, pra nao quebrar quem ja chamava essa rota do jeito antigo.
+    const querExcel = anexarExcel !== undefined ? Boolean(anexarExcel)
+      : anexar !== undefined ? Boolean(anexar)
+      : cfg.anexarExcel !== false;
+    const querPdf = Boolean(anexarPdf);
+    const anexos = [];
+    if (querExcel) anexos.push(await statusDiario.gerarPlanilhaBonita(resultado));
+    if (querPdf) anexos.push(await statusDiario.gerarPdf(resultado));
     const hoje = new Date().toLocaleDateString('pt-BR');
     const assunto = assuntoCustom || `${grupo ? NOMES_GRUPO[grupo] || grupo : 'Status Diário de Embarques'} - ${hoje}`;
     const corpoHtml = statusDiario.gerarEmailHtml(resultado, mensagem);
     const destinatarios = para || cfg.destinatarios || '';
-    const result = cteRunner.enviarEmail(destinatarios, assunto, corpoHtml, anexoPath, false, true);
+    const result = cteRunner.enviarEmail(destinatarios, assunto, corpoHtml, anexos, false, true);
     if (!result.ok) return res.status(409).json(result);
     res.json(result);
   } catch (err) {
@@ -200,7 +208,7 @@ router.post('/enviar-email', async (req, res) => {
 // e se deve anexar a planilha bonita no e-mail ou nao
 router.post('/envio-config', (req, res) => {
   try {
-    const { destinatarios, envioAutomatico, horaEnvio, anexarExcel } = req.body || {};
+    const { destinatarios, envioAutomatico, horaEnvio, anexarExcel, anexarPdf } = req.body || {};
     if (envioAutomatico && (!destinatarios || !String(destinatarios).trim())) {
       return res.status(400).json({ ok: false, error: 'Informe pelo menos um destinatário pra ligar o envio automático' });
     }
@@ -214,6 +222,7 @@ router.post('/envio-config', (req, res) => {
       envioAutomatico: Boolean(envioAutomatico),
       horaEnvio: horaEnvio || '',
       anexarExcel: anexarExcel === undefined ? true : Boolean(anexarExcel),
+      anexarPdf: Boolean(anexarPdf),
     });
     res.json({ ok: true });
   } catch (err) {
