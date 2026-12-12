@@ -12,10 +12,13 @@ baixo dos panos.
 
 PRE-REQUISITOS (instale manualmente se ainda nao tiver)
 ----------------------------------------------------------------
-  Node.js 18 ou mais novo     https://nodejs.org
-  Python 3.11 ou mais novo     https://python.org
-  (opcional) Tesseract-OCR      https://github.com/UB-Mannheim/tesseract/wiki
-    ^ so necessario se for usar a leitura de numero de CT-e por imagem
+  Node.js 20 ou mais novo     https://nodejs.org
+  Python 3.11 ou mais novo     https://python.org  (so pra integracao com o Outlook)
+
+  Na rede da empresa, se o npm reclamar de certificado ("self-signed certificate
+  in certificate chain"), mande o Node usar os certificados do Windows antes de
+  instalar (Node 22.15 ou mais novo):
+    set NODE_OPTIONS=--use-system-ca
 
 
 1) DEPENDENCIAS DO SERVIDOR (Node.js)
@@ -37,9 +40,9 @@ PRE-REQUISITOS (instale manualmente se ainda nao tiver)
   em config/secrets.json. Nenhum dos dois vai pro Git.
 
 
-4) AMBIENTE PYTHON ISOLADO DO CT-E (CZAR)
+4) INTEGRACAO COM O OUTLOOK (scripts\instalar-outlook.bat)
 ----------------------------------------------------------------
-  cd cte-czar
+  cd outlook
   python -m venv venv
   venv\Scripts\python.exe -m pip install --upgrade pip
   venv\Scripts\python.exe -m pip install -r requirements.txt
@@ -64,8 +67,8 @@ COMANDOS UTEIS PRA DEPURAR
   npx playwright install chromium --with-deps
     Reinstala o navegador do Playwright do zero, se ele corromper.
 
-  cte-czar\venv\Scripts\python.exe cte-czar\cli.py --help
-    Lista os comandos do CT-e (processar, relatorio, coletar, pastas-outlook)
+  outlook\venv\Scripts\python.exe outlook\cli.py --help
+    Lista os comandos do Outlook (buscar-anexo, buscar-emails, enviar-email)
     pra rodar manualmente, fora do painel, se precisar depurar algo.
 
 
@@ -74,5 +77,6 @@ ONDE FICA CADA COISA
   .env                        Credenciais do Ravex (alternativa ao painel) - nunca vai pro Git
   config/secrets.json          Credenciais + senha do painel (criado pela tela de Configuracoes) - nunca vai pro Git
   config/launcher.json          Seus atalhos da tela inicial - nunca vai pro Git
-  cte-czar/venv/                 Ambiente Python do CT-e - nunca vai pro Git
+  config.json                    E-mail, colunas e horario (tela de Configuracoes) - nunca vai pro Git
+  outlook/venv/                  Ambiente Python do Outlook - nunca vai pro Git
   data/downloads/                  Planilhas baixadas do Ravex - nunca vai pro Git

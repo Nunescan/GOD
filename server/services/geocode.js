@@ -1,7 +1,9 @@
 const fs = require('fs');
 const path = require('path');
+const { fetchExterno, hostIndisponivel } = require('./rede');
 
 const CACHE_FILE = path.resolve(__dirname, '../../data/cache/geocode-cache.json');
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const COORD_REGEX = /(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/;
 
 let cache = {};
@@ -40,10 +42,14 @@ async function geocodeText(text) {
   const key = text.trim().toLowerCase();
   if (Object.prototype.hasOwnProperty.call(cache, key)) return cache[key];
 
+  // rede bloqueando o Nominatim: desiste na hora em vez de esperar o timeout de
+  // cada um dos ate 300 textos (o resultado NAO vai pro cache, tenta na proxima)
+  if (hostIndisponivel(NOMINATIM_URL)) return null;
+
   await throttle();
   try {
     const query = encodeURIComponent(/brasil|brazil/i.test(text) ? text : `${text}, Brasil`);
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${query}`, {
+    const res = await fetchExterno(`${NOMINATIM_URL}?format=json&limit=1&q=${query}`, {
       headers: { 'User-Agent': 'ravex-dashboard-local/1.0 (uso interno pessoal)' },
     });
     const data = await res.json();

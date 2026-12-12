@@ -1,8 +1,8 @@
-const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 const { getTrafegusCredentials } = require('./settings');
 const activityLog = require('./activityLog');
+const { abrirNavegador, novoContexto, abrirPaginaComRetry, pausaEntreConsultas } = require('../../automation/navegador');
 
 // ATENCAO: assim como a alocacao no Ravex, esta automacao mexe de verdade no
 // Trafegus (ativa o rastreador de placas reais). Testada passo a passo
@@ -217,7 +217,7 @@ async function preencherSelect2Uma(page, containerId, valor, log, esperaCarregar
  */
 async function processarPlacaEmAba(page, placa, log, esperaCarregarMs = 60000) {
   log(`[${placa}] Abrindo solicitação de monitoramento...`);
-  await page.goto(CADASTRO_URL, { waitUntil: 'networkidle', timeout: 60000 });
+  await abrirPaginaComRetry(page, CADASTRO_URL, log);
   await page.waitForTimeout(1500);
 
   await limparCamposVisiveis(page, (m) => log(`[${placa}] ${m}`), 'Limpando Embarcador e Transportador pré-preenchidos (se houver)');
@@ -345,13 +345,13 @@ async function executarAtivacao(placasBrutas, onProgress, opts = {}) {
   // por padrao roda visivel (headless:false) pra dar pra acompanhar - o
   // usuario pode escolher esconder a janela (headless:true) pra continuar
   // usando o computador livremente enquanto roda
-  const browser = await chromium.launch({ headless: Boolean(opts.headless) });
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const browser = await abrirNavegador({ headless: Boolean(opts.headless) });
+  const context = await novoContexto(browser, { userAgent: null });
   const loginPage = await context.newPage();
 
   try {
     log('Fazendo login no Trafegus...');
-    await loginPage.goto(LOGIN_URL, { waitUntil: 'networkidle', timeout: 60000 });
+    await abrirPaginaComRetry(loginPage, LOGIN_URL, log);
     await loginPage.fill('#usua_login', username);
     await loginPage.fill('#usua_senha', password);
     await loginPage.locator('#usua_senha').press('Enter');
@@ -364,7 +364,8 @@ async function executarAtivacao(placasBrutas, onProgress, opts = {}) {
     // login sobrecarrega e ja disparou bloqueio do Cloudflare numa tentativa
     // anterior. agora e um passo de cada vez - abre a guia, processa a
     // placa inteira, fecha, so ai abre a proxima guia pra proxima placa.
-    for (const placa of placas) {
+    for (const [indice, placa] of placas.entries()) {
+      await pausaEntreConsultas(indice, log);
       const page = await context.newPage();
       try {
         resultado[placa] = await processarPlacaEmAba(page, placa, log, esperaPlacaMs);

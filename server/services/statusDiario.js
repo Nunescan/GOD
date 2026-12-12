@@ -4,17 +4,17 @@ const XLSX = require('xlsx');
 const ExcelJS = require('exceljs');
 const { readCache } = require('./pipeline');
 const activityLog = require('./activityLog');
+const { lerConfig } = require('./config');
+const { COLUNAS_RAVEX } = require('./colunasRavex');
+const { renderAssunto, renderCorpo, escapeHtml, chave } = require('./emailTemplate');
+const { hojeLocal, jaPassouDoHorario } = require('./datas');
+const { enviar } = require('./emailSender');
 
 // pasta sugerida pra guardar a planilha diaria de embarques (Cesar pode
 // colocar o arquivo aqui todo dia, ou escolher qualquer outro caminho no PC -
 // o que importa e o "filePath" salvo em statusDiarioConfig.json)
 const STATUS_DIARIO_DIR = path.resolve(__dirname, '../../data/status-diario');
 const CONFIG_FILE = path.resolve(__dirname, '../../config/statusDiarioConfig.json');
-
-// coluna extra que sempre aparece no relatorio, mesmo nao existindo na
-// planilha original - lugar pra anotar o motorista/CPF antes da SPE ser
-// alocada de verdade no Ravex
-const COLUNA_MOTORISTA = 'Motorista';
 
 // ordem preferida de colunas sugeridas quando a planilha tem esses cabecalhos
 // (o pedido original do usuario) - as demais colunas da planilha ficam fora
@@ -41,10 +41,6 @@ function normalize(str) {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .trim();
-}
-
-function escapeHtml(str) {
-  return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function readConfig() {
@@ -123,20 +119,6 @@ function formatCellValue(value) {
   if (!dmy) return String(value || '').trim();
   const pad = (n) => String(n).padStart(2, '0');
   return `${pad(dmy.d)}/${pad(dmy.mo)}/${dmy.y}`;
-}
-
-// "KM restante" vem pronto do proprio Ravex (numero ou o texto "Sem sinal") -
-// so formata pra exibicao. Se por algum motivo o Ravex nao tiver esse campo
-// preenchido, cai pra estimativa em linha reta que ja fica pronta no cache.
-function formatarKmRestante(match) {
-  if (!match) return '';
-  if (semSinal(match)) return 'Sem sinal';
-  const raw = match.kmRestante;
-  if (raw !== '' && raw !== undefined && raw !== null) {
-    const n = parseFloat(raw);
-    if (!Number.isNaN(n)) return `${Math.round(n)} km`;
-  }
-  return match.estimativa ? `~${match.estimativa.distanciaKm} km` : '';
 }
 
 function isToday(value) {
@@ -406,10 +388,54 @@ function preview(filePath, sheetName) {
   }
 }
 
-// coluna extra que sempre aparece no relatorio, com a posicao/km/chegada
-// vindos do Ravex - fica fora das "colunas de exibicao" definidas pelo
-// usuario porque sao sempre recalculadas, nunca vem da planilha
-const COLUNAS_CALCULADAS = [COLUNA_MOTORISTA, 'Posição atual', 'KM restante'];
+const COLUNAS_DE_VALOR = COLUNAS_RAVEX.filter((c) => c.valor);
+const LABELS_RAVEX = new Set(COLUNAS_DE_VALOR.map((c) => c.label));
+
+// Motorista/Posição atual/KM restante sempre vem do Ravex, mesmo que a planilha
+// tenha uma coluna com esse nome. As outras so preenchem o que a planilha nao
+// tem, pra nunca apagar um dado que o usuario trouxe de la.
+const SEMPRE_DO_RAVEX = new Set(['motorista', 'posicaoAtual', 'kmRestante']);
+
+// grava na linha TODAS as colunas do Ravex, nao so as escolhidas: assim mudar a
+// escolha em Configuracoes vale na hora pro relatorio que ja esta na tela
+function preencherColunasRavex(entry, match, colunasPlanilha) {
+  const daPlanilha = new Set(colunasPlanilha.map(normalize));
+  COLUNAS_DE_VALOR.forEach((c) => {
+    if (SEMPRE_DO_RAVEX.has(c.id) || !daPlanilha.has(normalize(c.label))) entry[c.label] = c.valor(match);
+  });
+}
+
+// colunas que vieram da planilha - em relatorio salvo por uma versao antiga,
+// descobre tirando as que o painel acrescentava
+function colunasDaPlanilha(resultado) {
+  return resultado.colunasPlanilha || resultado.colunas.filter((c) => !LABELS_RAVEX.has(c));
+}
+
+/**
+ * Aplica a escolha de colunas da tela de Configuracoes. Chamado na saida
+ * (tela, Excel, PDF, e-mail), nunca gravado junto com o relatorio.
+ */
+function aplicarColunas(resultado) {
+  if (!resultado || !resultado.resultados) return resultado;
+  const escolhidas = new Set(lerConfig().relatorio.colunasRavex);
+  const base = colunasDaPlanilha(resultado);
+  const jaTem = new Set(base.map(normalize));
+  const doRavex = COLUNAS_DE_VALOR
+    .filter((c) => escolhidas.has(c.id) && !jaTem.has(normalize(c.label)))
+    .map((c) => c.label);
+  return {
+    ...resultado,
+    colunas: [...base, ...doRavex],
+    mostrarStatus: escolhidas.has('status'),
+    resultados: resultado.resultados.map((r) => {
+      const completa = { ...r };
+      COLUNAS_DE_VALOR.forEach((c) => {
+        if (completa[c.label] === undefined) completa[c.label] = c.valor(r._ravexCompleto);
+      });
+      return completa;
+    }),
+  };
+}
 
 /**
  * Processa uma SPE contra o cache do Ravex e monta a linha do relatorio -
@@ -445,9 +471,7 @@ function processarSpe({ spe, colunas, speColuna, valoresPlanilha, cfg, bySpe }) 
     }
   });
 
-  entry[COLUNA_MOTORISTA] = (match && match.motorista) ? match.motorista : '';
-  entry['Posição atual'] = (match && match.posicaoAtual) ? match.posicaoAtual : '';
-  entry['KM restante'] = formatarKmRestante(match);
+  preencherColunasRavex(entry, match, colunas);
   entry._encontrado = encontrado;
   entry._status = chegando ? 'Aguardando carregar' : statusBase;
   entry._statusClasse = classificarStatus(statusBase, encontrado, match, cfg, chegando);
@@ -500,12 +524,13 @@ async function rodar() {
     return processarSpe({ spe, colunas: cfg.colunas, speColuna: cfg.speColumn, valoresPlanilha: row, cfg, bySpe });
   });
 
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeLocal();
   const resultado = {
     ok: true,
     modo: 'planilha',
     geradoEm: new Date().toISOString(),
-    colunas: [...cfg.colunas, ...COLUNAS_CALCULADAS],
+    colunas: cfg.colunas,
+    colunasPlanilha: cfg.colunas,
     total: resultados.length,
     encontrados: resultados.filter((r) => r._encontrado).length,
     naoEncontrados: resultados.filter((r) => !r._encontrado).length,
@@ -527,7 +552,7 @@ async function rodar() {
     ok: true,
   });
 
-  return resultado;
+  return aplicarColunas(resultado);
 }
 
 // mapeia uma coluna do relatorio (nome livre, igual o da planilha) pro campo
@@ -581,9 +606,7 @@ function lookupSpeManual(textoLista) {
     colunasBase.forEach((col) => {
       entry[col] = (normalize(col) === normalize(speColuna) || normalize(col) === 'spe') ? spe : valorRavexParaColuna(col, match);
     });
-    entry[COLUNA_MOTORISTA] = match ? (match.motorista || '') : '';
-    entry['Posição atual'] = match ? (match.posicaoAtual || '') : '';
-    entry['KM restante'] = formatarKmRestante(match);
+    preencherColunasRavex(entry, match, colunasBase);
     entry._encontrado = encontrado;
     entry._status = chegando ? 'Aguardando carregar' : statusBase;
     entry._statusClasse = classificarStatus(statusBase, encontrado, match, cfg, chegando);
@@ -600,7 +623,8 @@ function lookupSpeManual(textoLista) {
     ok: true,
     modo: 'manual',
     geradoEm: new Date().toISOString(),
-    colunas: [...colunasBase, ...COLUNAS_CALCULADAS],
+    colunas: colunasBase,
+    colunasPlanilha: colunasBase,
     total: resultados.length,
     encontrados: resultados.filter((r) => r._encontrado).length,
     naoEncontrados: resultados.filter((r) => !r._encontrado).length,
@@ -610,7 +634,7 @@ function lookupSpeManual(textoLista) {
     resultados,
   };
 
-  cfg.lastRunDate = new Date().toISOString().slice(0, 10);
+  cfg.lastRunDate = hojeLocal();
   cfg.lastResult = resultado;
   writeConfig(cfg);
 
@@ -621,7 +645,7 @@ function lookupSpeManual(textoLista) {
     ok: true,
   });
 
-  return resultado;
+  return aplicarColunas(resultado);
 }
 
 // salva edicoes manuais feitas na tela em cima do ultimo relatorio (o usuario
@@ -685,7 +709,7 @@ function salvarEdicao(resultadosEditados) {
     ok: true,
   });
 
-  return { ok: true, resultado: cfg.lastResult };
+  return { ok: true, resultado: aplicarColunas(cfg.lastResult) };
 }
 
 /**
@@ -710,7 +734,7 @@ function reverificarLinha(entradaAtual) {
     });
   }
 
-  const colunasExibicao = cfg.lastResult.colunas.filter((c) => !COLUNAS_CALCULADAS.includes(c));
+  const colunasExibicao = colunasDaPlanilha(cfg.lastResult);
   const novaEntry = processarSpe({ spe, colunas: colunasExibicao, speColuna, valoresPlanilha: entradaAtual, cfg, bySpe });
 
   const idx = cfg.lastResult.resultados.findIndex((r) => (r._spe || r.SPE) === spe);
@@ -726,7 +750,7 @@ function reverificarLinha(entradaAtual) {
     ok: true,
   });
 
-  return { ok: true, entry: novaEntry, resultado: cfg.lastResult };
+  return { ok: true, entry: novaEntry, resultado: aplicarColunas(cfg.lastResult) };
 }
 
 function getStatus() {
@@ -739,13 +763,13 @@ function getStatus() {
     colunas: cfg ? cfg.colunas || [] : [],
     filtros: cfg ? cfg.filtros || [] : [],
     lastRunDate: cfg ? cfg.lastRunDate : null,
-    lastResult: cfg ? cfg.lastResult : null,
-    destinatarios: cfg ? cfg.destinatarios || '' : '',
+    lastResult: cfg ? aplicarColunas(cfg.lastResult) : null,
+    destinatarios: lerConfig().email.destinatarios,
     envioAutomatico: cfg ? Boolean(cfg.envioAutomatico) : false,
     horaEnvio: cfg ? cfg.horaEnvio || '' : '',
     anexarExcel: cfg ? cfg.anexarExcel !== false : true,
     anexarPdf: cfg ? Boolean(cfg.anexarPdf) : false,
-    lastAutoSendDate: cfg ? cfg.lastAutoSendDate || null : null,
+    enviouHoje: ranAutoSendToday(),
     statusVerde: (cfg && cfg.statusVerde && cfg.statusVerde.length) ? cfg.statusVerde : STATUS_VERDE_PADRAO,
     statusVermelho: cfg ? cfg.statusVermelho || [] : [],
     coresStatus: paletaCores(cfg),
@@ -754,20 +778,14 @@ function getStatus() {
 
 function ranAlreadyToday() {
   const cfg = readConfig();
-  const today = new Date().toISOString().slice(0, 10);
-  return Boolean(cfg && cfg.lastAutoCheckDate === today);
+  return Boolean(cfg && cfg.lastAutoCheckDate === hojeLocal());
 }
 
-// tabela HTML de verdade (nao texto puro) pronta pra virar o corpo do
-// e-mail - o Outlook exibe isso formatado, igual colar uma tabela do Excel.
-// Usa <table> pra tudo (ate o "layout" geral) porque o Outlook Desktop
-// renderiza HTML de e-mail com o motor do Word, que ignora flexbox/grid e
-// varias propriedades modernas de CSS - tabela e o jeito que funciona igual
-// em qualquer versao. mensagemCustom (opcional): texto livre que o usuario
-// escreve na tela antes de enviar, entra como paragrafo acima da tabela.
-function gerarEmailHtml(resultado, mensagemCustom) {
-  const headers = [...resultado.colunas, 'Status'];
-  const cores = paletaCores(readConfig());
+// O Outlook Desktop renderiza HTML de e-mail com o motor do Word, que ignora
+// flexbox/grid e boa parte do CSS moderno - por isso os blocos abaixo usam
+// <table> pra tudo, ate pro layout: e o que aparece igual em qualquer versao.
+function blocoTabela(resultado, cores) {
+  const headers = [...resultado.colunas, ...(resultado.mostrarStatus ? ['Status'] : [])];
   const corBadge = {
     good: { bg: hexParaSuave(cores.good), fg: cores.good },
     warning: { bg: hexParaSuave(cores.warning), fg: cores.warning },
@@ -778,57 +796,110 @@ function gerarEmailHtml(resultado, mensagemCustom) {
     const zebra = i % 2 === 1 ? '#f7f7f9' : '#ffffff';
     const celulas = resultado.colunas.map((c) => `<td style="padding:8px 12px;border-bottom:1px solid #ececec;background:${zebra};font-size:12.5px;color:#333;">${escapeHtml(r[c])}</td>`).join('');
     const cor = corBadge[r._statusClasse] || corBadge.warning;
-    return `<tr>${celulas}<td style="padding:8px 12px;border-bottom:1px solid #ececec;font-weight:600;background:${cor.bg};color:${cor.fg};font-size:12.5px;">${escapeHtml(r._status)}</td></tr>`;
+    const status = resultado.mostrarStatus
+      ? `<td style="padding:8px 12px;border-bottom:1px solid #ececec;font-weight:600;background:${cor.bg};color:${cor.fg};font-size:12.5px;">${escapeHtml(r._status)}</td>`
+      : '';
+    return `<tr>${celulas}${status}</tr>`;
   }).join('');
 
   const headHtml = headers.map((h) => `<th style="padding:11px 12px;background:${cores.cabecalhoFundo};color:${cores.cabecalhoTexto};text-align:left;font-size:12px;letter-spacing:0.02em;">${escapeHtml(h)}</th>`).join('');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><thead><tr>${headHtml}</tr></thead><tbody>${linhas}</tbody></table>`;
+}
 
+function blocoResumo(resultado, cores) {
+  return `<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+    <td style="padding:6px 18px 6px 0;font-size:12.5px;color:#666;">📋 Total: <b style="color:#1a1a1a;">${resultado.total}</b></td>
+    <td style="padding:6px 18px 6px 0;font-size:12.5px;color:#666;">✅ No Ravex: <b style="color:${cores.good};">${resultado.encontrados}</b></td>
+    <td style="padding:6px 0;font-size:12.5px;color:#666;">⛔ Não encontrada: <b style="color:${cores.critical};">${resultado.naoEncontrados}</b></td>
+  </tr></table>`;
+}
+
+function blocoCabecalho(resultado, cores, titulo) {
   const dataFormatada = new Date(resultado.geradoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const mensagemHtml = mensagemCustom
-    ? `<p style="margin:0 0 16px;font-size:13.5px;color:#333;white-space:pre-wrap;">${escapeHtml(mensagemCustom)}</p>`
-    : '';
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${cores.cabecalhoFundo};"><tr><td style="padding:22px 26px;">
+    <span style="color:${cores.cabecalhoTexto};font-size:19px;font-weight:700;">${escapeHtml(titulo)}</span><br>
+    <span style="color:#c7c7c7;font-size:12px;">Gerado em ${dataFormatada} — ${resultado.total} carga(s)</span>
+  </td></tr></table>`;
+}
 
-  return `
-  <div style="font-family:'Segoe UI',Arial,Helvetica,sans-serif;max-width:960px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${cores.cabecalhoFundo};border-radius:8px 8px 0 0;">
-      <tr><td style="padding:22px 26px;">
-        <span style="color:${cores.cabecalhoTexto};font-size:19px;font-weight:700;">📋 Status Diário de Embarques</span><br>
-        <span style="color:#c7c7c7;font-size:12px;">Gerado em ${dataFormatada} — ${resultado.total} carga(s)</span>
-      </td></tr>
-    </table>
-    <div style="padding:20px 26px;border:1px solid #ececec;border-top:none;">
-      ${mensagemHtml}
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin-bottom:18px;">
-        <tr>
-          <td style="padding:6px 18px 6px 0;font-size:12.5px;color:#666;">📋 Total: <b style="color:#1a1a1a;">${resultado.total}</b></td>
-          <td style="padding:6px 18px 6px 0;font-size:12.5px;color:#666;">✅ No Ravex: <b style="color:${cores.good};">${resultado.encontrados}</b></td>
-          <td style="padding:6px 0;font-size:12.5px;color:#666;">⛔ Não encontrada: <b style="color:${cores.critical};">${resultado.naoEncontrados}</b></td>
-        </tr>
-      </table>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-        <thead><tr>${headHtml}</tr></thead>
-        <tbody>${linhas}</tbody>
-      </table>
-    </div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #ececec; border-top:none; border-radius:0 0 8px 8px;">
-      <tr><td style="padding:14px 26px;font-size:11px;color:#999;">
-        Este e-mail foi gerado automaticamente pelo Painel Cesar Augusto (sistema de monitoramento de cargas) - não é necessário responder.
-      </td></tr>
-    </table>
-  </div>
-  `;
+const NOMES_GRUPO = { pendencia: 'Pendências', faturada: 'Faturadas', transito: 'Em Trânsito' };
+const NOME_RELATORIO_COMPLETO = 'Status Diário de Embarques';
+
+// valores de uma carga pro template. O que o usuario editou na tabela vence o
+// dado cru do Ravex; as colunas da planilha tambem viram variavel ({{Container}})
+function variaveisDaCarga(r, colunas) {
+  const match = r._ravexCompleto || {};
+  const editado = new Map(Object.entries(r).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [chave(k), v]));
+  const pega = (nomes, reserva) => nomes.map((n) => editado.get(chave(n))).find((v) => v !== undefined && v !== '') || reserva || '';
+  return {
+    ...Object.fromEntries(colunas.map((c) => [c, r[c]])),
+    spe: r._spe || pega(['SPE']),
+    placa: pega(['Placa'], [match.placa, match.carreta].filter(Boolean).join(' / ')),
+    status: r._status,
+    motorista: pega(['Motorista'], match.motorista),
+    origem: pega(['Origem'], match.origem),
+    destino: pega(['Destino'], match.destino),
+    posicao: pega(['Posição atual'], match.posicaoAtual),
+    km: pega(['KM restante']),
+    atraso: pega(['Atraso']),
+    previsao: pega(['Previsão de chegada'], match.previsaoChegada),
+    transportadora: pega(['Transportadora', 'Transportador'], match.transportadora),
+    alerta: [r._alerta, r._espelhamentoAlerta, r._placaAlerta].filter(Boolean).join(' '),
+  };
+}
+
+/**
+ * Monta { assunto, html } com o template e as colunas da tela de Configuracoes.
+ * template (opcional) = { assunto, corpo } ainda nao salvo, usado na previa.
+ * opcoes.mensagem e o texto livre digitado na hora do envio.
+ */
+function montarEmail(resultadoBruto, { grupo, mensagem, template } = {}) {
+  const resultado = aplicarColunas(resultadoBruto);
+  const { assunto: assuntoTpl, corpo: corpoTpl } = { ...lerConfig().email, ...template };
+  const cores = paletaCores(readConfig());
+  const agora = new Date();
+  const porGrupo = (g) => resultado.resultados.filter((r) => r._grupo === g).length;
+
+  const dados = {
+    gerais: {
+      relatorio: NOMES_GRUPO[grupo] || NOME_RELATORIO_COMPLETO,
+      data: agora.toLocaleDateString('pt-BR'),
+      hora: agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      total: resultado.total,
+      encontrados: resultado.encontrados,
+      naoEncontrados: resultado.naoEncontrados,
+      pendencias: porGrupo('pendencia'),
+      faturadas: porGrupo('faturada'),
+      emTransito: porGrupo('transito'),
+      mensagem: mensagem || '',
+    },
+    cargas: resultado.resultados.map((r) => variaveisDaCarga(r, resultado.colunas)),
+  };
+  const assunto = renderAssunto(assuntoTpl, dados);
+  dados.blocos = {
+    cabecalho: blocoCabecalho(resultado, cores, assunto),
+    resumo: blocoResumo(resultado, cores),
+    tabela: blocoTabela(resultado, cores),
+  };
+
+  // digitou uma mensagem mas o template nao tem {{mensagem}}: ela entra no
+  // comeco, em vez de sumir sem aviso
+  const temMensagem = /\{\{\s*mensagem\s*\}\}/i.test(corpoTpl);
+  const corpo = mensagem && !temMensagem ? `{{mensagem}}\n\n${corpoTpl}` : corpoTpl;
+  return { assunto, html: renderCorpo(corpo, dados) };
 }
 
 // gera uma planilha Excel formatada (cabecalho destacado, linhas zebradas,
 // status colorido verde/amarelo/vermelho) com o resultado da verificacao - e
 // o que vai anexado no e-mail no lugar da planilha original
-async function gerarPlanilhaBonita(resultado) {
+async function gerarPlanilhaBonita(resultadoBruto) {
+  const resultado = aplicarColunas(resultadoBruto);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Painel Cesar Augusto';
   workbook.created = new Date();
   const sheet = workbook.addWorksheet('Status Diário');
 
-  const headers = [...resultado.colunas, 'Status'];
+  const headers = [...resultado.colunas, ...(resultado.mostrarStatus ? ['Status'] : [])];
   const cores = paletaCores(readConfig());
   const CORES = {
     good: { fill: hexParaArgb(hexParaSuave(cores.good)), font: hexParaArgb(cores.good) },
@@ -851,20 +922,22 @@ async function gerarPlanilhaBonita(resultado) {
 
   resultado.resultados.forEach((r, i) => {
     const row = sheet.getRow(i + 2);
-    row.values = [...resultado.colunas.map((c) => r[c] || ''), r._status || ''];
+    row.values = [...resultado.colunas.map((c) => r[c] || ''), ...(resultado.mostrarStatus ? [r._status || ''] : [])];
     row.height = 20;
     const zebra = i % 2 === 1 ? 'FFF5F5F5' : 'FFFFFFFF';
     row.eachCell((cell, colNumber) => {
       cell.alignment = { vertical: 'middle' };
       cell.border = { bottom: { style: 'thin', color: { argb: 'FFE5E5E5' } } };
-      if (colNumber !== headers.length) {
+      if (!resultado.mostrarStatus || colNumber !== headers.length) {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: zebra } };
       }
     });
-    const cor = CORES[r._statusClasse] || CORES.warning;
-    const statusCell = row.getCell(headers.length);
-    statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cor.fill } };
-    statusCell.font = { bold: true, color: { argb: cor.font } };
+    if (resultado.mostrarStatus) {
+      const cor = CORES[r._statusClasse] || CORES.warning;
+      const statusCell = row.getCell(headers.length);
+      statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: cor.fill } };
+      statusCell.font = { bold: true, color: { argb: cor.font } };
+    }
   });
 
   // rodape SEM mesclar (mesmo motivo do titulo) - so 1 celula, nunca fica
@@ -888,16 +961,17 @@ async function gerarPlanilhaBonita(resultado) {
 
 // PDF bonito das cargas do relatorio atual, usando o Chromium do Playwright
 // que ja vem instalado no projeto (mesmo usado na automacao do Ravex)
-async function gerarPdf(resultado) {
+async function gerarPdf(resultadoBruto) {
+  const resultado = aplicarColunas(resultadoBruto);
   const { chromium } = require('playwright');
-  const headers = [...resultado.colunas, 'Status'];
+  const headers = [...resultado.colunas, ...(resultado.mostrarStatus ? ['Status'] : [])];
   const cores = paletaCores(readConfig());
   const CORES_CSS = { good: 'good', warning: 'warn', critical: 'bad' };
 
   const linhasHtml = resultado.resultados.map((r) => {
     const celulas = resultado.colunas.map((c) => `<td>${escapeHtml(r[c])}</td>`).join('');
     const classe = CORES_CSS[r._statusClasse] || 'warn';
-    return `<tr>${celulas}<td class="status ${classe}">${escapeHtml(r._status)}</td></tr>`;
+    return `<tr>${celulas}${resultado.mostrarStatus ? `<td class="status ${classe}">${escapeHtml(r._status)}</td>` : ''}</tr>`;
   }).join('');
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
@@ -942,32 +1016,9 @@ async function gerarPdf(resultado) {
   }
 }
 
-function isTimeToSend(horaEnvio) {
-  if (!horaEnvio || !/^\d{1,2}:\d{2}$/.test(horaEnvio)) return false;
-  const [h, m] = horaEnvio.split(':').map((n) => parseInt(n, 10));
-  const now = new Date();
-  return now.getHours() > h || (now.getHours() === h && now.getMinutes() >= m);
-}
-
 function ranAutoSendToday() {
   const cfg = readConfig();
-  const today = new Date().toISOString().slice(0, 10);
-  return Boolean(cfg && cfg.lastAutoSendDate === today);
-}
-
-// espera o cteRunner (que roda o cli.py em segundo plano) terminar o comando
-// atual - usado so pra saber se o envio automatico realmente deu certo antes
-// de registrar no historico de atividades
-function waitForCteRunner(cteRunner) {
-  return new Promise((resolve) => {
-    const poll = setInterval(() => {
-      const s = cteRunner.getStatus();
-      if (!s.running) {
-        clearInterval(poll);
-        resolve(s);
-      }
-    }, 1000);
-  });
+  return Boolean(cfg && cfg.lastAutoSendDate === hojeLocal());
 }
 
 /**
@@ -978,40 +1029,31 @@ function waitForCteRunner(cteRunner) {
  */
 async function verificarEnvioAutomatico() {
   const cfg = readConfig();
-  if (!cfg || !cfg.envioAutomatico || !cfg.destinatarios) return;
-  if (!isTimeToSend(cfg.horaEnvio)) return;
+  const { destinatarios } = lerConfig().email;
+  if (!cfg || !cfg.envioAutomatico || !destinatarios) return;
+  if (!jaPassouDoHorario(cfg.horaEnvio)) return;
   if (ranAutoSendToday()) return;
 
   const resultado = await rodar();
   if (!resultado.ok) return;
 
-  const anexos = [];
-  if (cfg.anexarExcel !== false) anexos.push(await gerarPlanilhaBonita(resultado));
-  if (cfg.anexarPdf) anexos.push(await gerarPdf(resultado));
-  const hoje = new Date().toLocaleDateString('pt-BR');
-  const assunto = `Status Diário de Embarques - ${hoje}`;
-  const corpoHtml = gerarEmailHtml(resultado);
-
   // marca a data antes de disparar, pra nunca mandar duas vezes no mesmo dia
   // mesmo se o envio demorar e outra checagem (do minuto seguinte) rodar junto
   const atual = readConfig();
-  atual.lastAutoSendDate = new Date().toISOString().slice(0, 10);
+  atual.lastAutoSendDate = hojeLocal();
   writeConfig(atual);
 
-  const cteRunner = require('./cteRunner');
-  const start = cteRunner.enviarEmail(cfg.destinatarios, assunto, corpoHtml, anexos, true);
-  if (!start.ok) {
-    activityLog.add({ tipo: 'status-diario', titulo: 'Falha ao enviar e-mail automático', detalhe: start.error, ok: false });
-    return;
-  }
+  const anexos = [];
+  if (cfg.anexarExcel !== false) anexos.push(await gerarPlanilhaBonita(resultado));
+  if (cfg.anexarPdf) anexos.push(await gerarPdf(resultado));
 
-  const finalStatus = await waitForCteRunner(cteRunner);
-  const ok = finalStatus.lastExitCode === 0;
+  const { assunto, html } = montarEmail(resultado);
+  const envio = await enviar({ para: destinatarios, assunto, html, anexos, automatico: true });
   activityLog.add({
     tipo: 'status-diario',
-    titulo: ok ? 'E-mail automático de status diário enviado' : 'Falha ao enviar e-mail automático',
-    detalhe: ok ? `Enviado para: ${cfg.destinatarios}` : (finalStatus.log[finalStatus.log.length - 1] || {}).message,
-    ok,
+    titulo: envio.ok ? 'E-mail automático de status diário enviado' : 'Falha ao enviar e-mail automático',
+    detalhe: envio.ok ? `Enviado para: ${destinatarios}` : envio.error,
+    ok: envio.ok,
   });
 }
 
@@ -1028,7 +1070,8 @@ module.exports = {
   filtrarPorSpes,
   getStatus,
   ranAlreadyToday,
-  gerarEmailHtml,
+  montarEmail,
+  NOMES_GRUPO,
   gerarPlanilhaBonita,
   gerarPdf,
   verificarEnvioAutomatico,

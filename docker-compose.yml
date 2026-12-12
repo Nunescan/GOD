@@ -1,0 +1,24 @@
+# Uso: copie .env.example para .env, preencha (APP_PASSWORD e obrigatoria) e rode
+#   docker compose up -d --build
+services:
+  painel:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4173
+      APP_PASSWORD: ${APP_PASSWORD:?defina APP_PASSWORD no arquivo .env}
+    ports:
+      # so o proprio computador acessa. Num servidor, coloque um proxy com HTTPS
+      # (Caddy, Nginx, Traefik) na frente em vez de abrir esta porta pra rede.
+      - "127.0.0.1:4173:4173"
+    volumes:
+      - dados:/app/data
+      - config:/app/config
+    # o Chromium usa bastante memoria compartilhada; o padrao de 64MB derruba abas
+    shm_size: "1gb"
+    restart: unless-stopped
+
+volumes:
+  dados:
+  config:

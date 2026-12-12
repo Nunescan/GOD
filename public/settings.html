@@ -32,6 +32,76 @@
 
 <div class="page">
 
+  <form id="preferenciasForm">
+  <div class="card" id="email">
+    <div class="section-title">E-mail do relatório</div>
+    <p class="hint" style="margin:-4px 0 14px;" id="modoEnvio"></p>
+    <div class="field">
+      <label for="cfgDestinatarios">E-mail de destino (separe vários com ;)</label>
+      <input type="text" id="cfgDestinatarios" placeholder="nome@empresa.com.br; outro@empresa.com.br">
+    </div>
+    <div class="field">
+      <label for="cfgAssunto">Assunto do e-mail</label>
+      <input type="text" id="cfgAssunto">
+    </div>
+    <div class="field">
+      <label for="cfgCorpo">Corpo do e-mail (template)</label>
+      <textarea id="cfgCorpo" rows="14" spellcheck="false"></textarea>
+    </div>
+    <div class="field">
+      <label>Variáveis - clique pra inserir onde está o cursor</label>
+      <div class="chips" id="chipsGerais"></div>
+      <span class="hint">Da carga - o trecho que usar uma destas é repetido pra cada carga do relatório. Os nomes das colunas da sua planilha também valem, ex: {{Container}}.</span>
+      <div class="chips" id="chipsCarga"></div>
+      <span class="hint">Blocos prontos</span>
+      <div class="chips" id="chipsBlocos"></div>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn secondary" id="previaBtn">👁️ Pré-visualizar</button>
+      <button type="button" class="btn secondary" id="restaurarCorpoBtn">Restaurar texto padrão</button>
+      <span class="hint" id="previaMsg"></span>
+    </div>
+    <div id="previaArea" style="display:none; margin-top:14px;">
+      <p class="hint">Assunto: <b id="previaAssunto"></b></p>
+      <iframe class="previa-email" id="previaFrame" sandbox="" title="Pré-visualização do e-mail"></iframe>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Colunas do Ravex no relatório</div>
+    <p class="hint" style="margin:-4px 0 14px;">
+      Aparecem na tabela, no Excel, no PDF e no e-mail, depois das colunas da sua planilha (essas você escolhe em
+      Cabotagem &gt; Planilha e filtros). "Atraso" é quanto tempo já passou da previsão de chegada do Ravex.
+    </p>
+    <div class="lista-checks" id="cfgColunas"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Robô do Ravex</div>
+    <div class="field-row">
+      <div class="field" style="max-width:240px;">
+        <label for="cfgHorario">Horário de execução (todo dia)</label>
+        <input type="time" id="cfgHorario">
+      </div>
+      <div class="field" style="max-width:320px;">
+        <label for="cfgIntervalo">Atualizar também a cada (minutos, 0 = desligado)</label>
+        <input type="number" id="cfgIntervalo" min="0" max="1440">
+      </div>
+    </div>
+    <p class="hint">
+      Pra rodar só no horário fixo, deixe o intervalo em 0 - mas aí o mapa só atualiza nessa hora. Se o painel
+      estiver fechado no horário, o robô roda assim que ele for aberto.
+    </p>
+  </div>
+
+  <div class="card">
+    <div class="form-actions" style="margin-top:0;">
+      <button type="submit" class="btn">Salvar e-mail, colunas e horário</button>
+      <span class="save-msg" id="preferenciasMsg"></span>
+    </div>
+  </div>
+  </form>
+
   <div class="card">
     <div class="section-title">Credenciais do Ravex</div>
     <form id="ravexForm">
@@ -152,5 +222,6 @@
 
 <script src="js/common.js"></script>
 <script src="js/settings.js"></script>
+<script src="js/preferencias.js"></script>
 </body>
 </html>

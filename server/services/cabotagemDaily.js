@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const cteRunner = require('./cteRunner');
+const outlookRunner = require('./outlookRunner');
 const speLookup = require('./speLookup');
 const activityLog = require('./activityLog');
 
@@ -34,19 +34,6 @@ function writeConfig(cfg) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2));
 }
 
-// espera o comando atual do cteRunner (buscar-anexo) terminar
-function waitForCteRunner() {
-  return new Promise((resolve) => {
-    const poll = setInterval(() => {
-      const s = cteRunner.getStatus();
-      if (!s.running) {
-        clearInterval(poll);
-        resolve(s);
-      }
-    }, 1000);
-  });
-}
-
 /**
  * Roda a verificacao diaria completa: busca o anexo mais recente na pasta
  * configurada do Outlook, filtra pela data de hoje, cruza as SPEs com os
@@ -67,10 +54,10 @@ async function rodar() {
     try {
       state.step = 'Buscando e-mail com planilha em anexo...';
       pushLog(state.step);
-      const start = cteRunner.buscarAnexo(cfg.pasta, cfg.assunto || null, ANEXO_PATH);
+      const start = outlookRunner.buscarAnexo(cfg.pasta, cfg.assunto || null, ANEXO_PATH);
       if (!start.ok) throw new Error(start.error);
 
-      const runnerStatus = await waitForCteRunner();
+      const runnerStatus = await outlookRunner.esperarTerminar();
       runnerStatus.log.forEach((l) => pushLog(l.message));
 
       if (runnerStatus.lastExitCode !== 0 || !runnerStatus.lastResult) {

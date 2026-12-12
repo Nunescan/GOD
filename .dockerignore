@@ -1,0 +1,24 @@
+# credenciais e dados internos nunca entram na imagem
+.env
+.env.*
+config.json
+config.json.*
+config/*
+!config/launcher.example.json
+data/*
+PLANILHAS BASE/
+logs/
+*.log
+
+.git
+.gitignore
+node_modules/
+Dockerfile
+docker-compose.yml
+.dockerignore
+.vscode/
+
+# so funcionam no Windows
+outlook/
+cte-czar/
+scripts/

@@ -1,7 +1,10 @@
-const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 const { getRavexCredentials } = require('../server/services/settings');
+const {
+  abrirNavegador, novoContexto, comRetry, abrirPagina, pausaEntreConsultas,
+  erroDeRede, erroDefinitivo, primeiraLinha,
+} = require('./navegador');
 
 const DOWNLOAD_DIR = path.resolve(__dirname, '../data/downloads');
 const DEBUG_DIR = path.resolve(__dirname, '../data/downloads/debug');
@@ -74,7 +77,7 @@ async function exportGrid(page, context, { onProgress, savePrefix, latestName })
     fs.mkdirSync(DEBUG_DIR, { recursive: true });
     const shot = path.join(DEBUG_DIR, `falha_${savePrefix}_${Date.now()}.png`);
     await page.screenshot({ path: shot, fullPage: true }).catch(() => {});
-    throw new Error(`Download (${savePrefix}) não iniciou a tempo. Print salvo em ${shot} para investigar.`);
+    throw erroDeRede(`Download (${savePrefix}) não iniciou a tempo. Print salvo em ${shot} para investigar.`);
   }
 
   fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
@@ -90,8 +93,69 @@ async function exportGrid(page, context, { onProgress, savePrefix, latestName })
 }
 
 /**
- * Faz login no Ravex e baixa dois relatorios: Monitoramento (via menu) e
- * Informacoes do Veiculo (URL direta, tem as coordenadas geograficas).
+ * Login do Ravex. Se a tela de login continuar aberta depois de enviar, separa
+ * "o servidor nao respondeu" (vale tentar de novo) de "usuario/senha recusados"
+ * (nao insiste - repetir senha errada pode bloquear a conta).
+ */
+async function fazerLogin(page, { url, username, password, onProgress }) {
+  log(onProgress, 'Abrindo página de login...');
+  await abrirPagina(page, url);
+
+  await page.fill(LOGIN_SELECTOR, username);
+  await page.fill(PASSWORD_SELECTOR, password);
+
+  const hostLogin = new URL(url).hostname;
+  const ehDoRavex = (u) => {
+    const { hostname } = new URL(u);
+    return hostname === hostLogin || hostname.endsWith('.ravex.com.br');
+  };
+  let falhaDeRede = null;
+  page.on('requestfailed', (req) => {
+    if (['xhr', 'fetch'].includes(req.resourceType()) && ehDoRavex(req.url())) {
+      falhaDeRede = (req.failure() || {}).errorText || 'conexão interrompida';
+    }
+  });
+  page.on('response', (res) => {
+    if (res.status() >= 500 && ehDoRavex(res.url())) falhaDeRede = `HTTP ${res.status()}`;
+  });
+
+  log(onProgress, 'Autenticando...');
+  const loginButton = page.locator(
+    'button[type="submit"], button:has-text("Entrar"), button:has-text("Login"), button:has-text("Acessar")'
+  ).first();
+  if (await loginButton.count() > 0) {
+    await loginButton.click();
+  } else {
+    await page.locator(PASSWORD_SELECTOR).press('Enter');
+  }
+
+  await page.waitForLoadState('networkidle', { timeout: 60000 });
+
+  try {
+    await page.locator(SEARCH_SELECTOR).waitFor({ state: 'visible', timeout: 60000 });
+  } catch (err) {
+    if (falhaDeRede) throw erroDeRede(`o Ravex não respondeu ao login (${falhaDeRede})`);
+    if (await page.locator(LOGIN_SELECTOR).isVisible().catch(() => false)) {
+      throw erroDefinitivo('O Ravex não aceitou o login (a tela de login continuou aberta). Confira usuário e senha em Configurações.');
+    }
+    throw err;
+  }
+}
+
+async function abrirMonitoramento(page, onProgress) {
+  log(onProgress, 'Abrindo Monitoramento...');
+  const searchInput = page.locator(SEARCH_SELECTOR);
+  await searchInput.click();
+  await searchInput.fill('monitoramento');
+  await page.waitForTimeout(800); // tempo pra lista de sugestoes do menu aparecer
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForLoadState('networkidle', { timeout: 60000 });
+}
+
+/**
+ * Faz login no Ravex e baixa os relatorios: Monitoramento (via menu) e os de
+ * EXTRA_REPORTS (URL direta, tem as coordenadas geograficas).
  * onProgress(mensagem) e opcional, usado pra mandar status pro dashboard em tempo real.
  * opts.headless (opcional) sobrescreve o padrao do .env - usado pelo botao "ver funcionando".
  */
@@ -104,81 +168,68 @@ async function loginAndExport(onProgress, opts = {}) {
     return { ok: false, error: 'Credenciais do Ravex nao configuradas. Preencha em Configurações.' };
   }
 
-  const browser = await chromium.launch({ headless });
-  // viewport largo evita que a toolbar do grid colapse o botao de exportar num menu "...".
-  // (nao usamos zoom de CSS aqui: em paginas controladas pelo Playwright ele pode
-  // desalinhar as coordenadas de clique do Chromium e o clique erra o alvo real)
-  const context = await browser.newContext({
-    viewport: { width: 1680, height: 1000 },
-    acceptDownloads: true,
-  });
-  const page = await context.newPage();
+  const registrar = (msg) => log(onProgress, msg);
+  let browser;
 
   try {
-    log(onProgress, 'Abrindo página de login...');
-    await page.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
+    browser = await abrirNavegador({ headless });
 
-    await page.fill(LOGIN_SELECTOR, username);
-    await page.fill(PASSWORD_SELECTOR, password);
+    // login + Monitoramento. Cada tentativa comeca numa sessao limpa: se a
+    // conexao cair no meio, a pagina pode ter ficado pela metade.
+    const { page, context, monitoramento } = await comRetry(async () => {
+      // viewport largo evita que a toolbar do grid colapse o botao de exportar num menu "...".
+      // (nao usamos zoom de CSS aqui: em paginas controladas pelo Playwright ele pode
+      // desalinhar as coordenadas de clique do Chromium e o clique erra o alvo real)
+      const ctx = await novoContexto(browser, { acceptDownloads: true });
+      try {
+        const pg = await ctx.newPage();
+        await fazerLogin(pg, { url, username, password, onProgress });
+        await abrirMonitoramento(pg, onProgress);
+        const resultado = await exportGrid(pg, ctx, {
+          onProgress,
+          savePrefix: 'monitoramento',
+          latestName: 'latest.xlsx',
+        });
+        return { page: pg, context: ctx, monitoramento: resultado };
+      } catch (err) {
+        await ctx.close().catch(() => {});
+        throw err;
+      }
+    }, { log: registrar, rotulo: 'Login/Monitoramento' });
 
-    log(onProgress, 'Autenticando...');
-    const loginButton = page.locator(
-      'button[type="submit"], button:has-text("Entrar"), button:has-text("Login"), button:has-text("Acessar")'
-    ).first();
-    if (await loginButton.count() > 0) {
-      await loginButton.click();
-    } else {
-      await page.locator(PASSWORD_SELECTOR).press('Enter');
-    }
-
-    await page.waitForLoadState('networkidle', { timeout: 60000 });
-
-    log(onProgress, 'Abrindo Monitoramento...');
-    const searchInput = page.locator(SEARCH_SELECTOR);
-    await searchInput.waitFor({ state: 'visible', timeout: 60000 });
-    await searchInput.click();
-    await searchInput.fill('monitoramento');
-    await page.waitForTimeout(800); // tempo pra lista de sugestoes do menu aparecer
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
-    await page.waitForLoadState('networkidle', { timeout: 60000 });
-
-    const monitoramentoResult = await exportGrid(page, context, {
-      onProgress,
-      savePrefix: 'monitoramento',
-      latestName: 'latest.xlsx',
-    });
-
-    // relatorios extras (URL direta cada um): veiculo/coordenadas, situação
-    // cadastral, alocação. Cada falha e isolada - nao derruba o Monitoramento
-    // nem os outros relatorios extras.
+    // relatorios extras (URL direta cada um): veiculo/coordenadas, alocação,
+    // espelhamento. Cada falha e isolada - nao derruba o Monitoramento nem os
+    // outros relatorios extras.
     const extraFiles = {};
     for (const report of EXTRA_REPORTS) {
       try {
-        log(onProgress, `Abrindo relatório de ${report.label}...`);
-        await page.goto(report.url, { waitUntil: 'networkidle', timeout: 60000 });
-        const result = await exportGrid(page, context, {
-          onProgress,
-          savePrefix: report.savePrefix,
-          latestName: report.latestName,
-        });
+        await pausaEntreConsultas(1);
+        const result = await comRetry(async () => {
+          log(onProgress, `Abrindo relatório de ${report.label}...`);
+          await abrirPagina(page, report.url);
+          return exportGrid(page, context, {
+            onProgress,
+            savePrefix: report.savePrefix,
+            latestName: report.latestName,
+          });
+        }, { log: registrar, rotulo: `Relatório de ${report.label}` });
         extraFiles[report.savePrefix] = result.savedPath;
       } catch (err) {
-        log(onProgress, `Aviso: falha ao exportar ${report.label}: ${err.message}`);
+        log(onProgress, `Aviso: falha ao exportar ${report.label}: ${primeiraLinha(err)}`);
       }
     }
 
     return {
       ok: true,
-      file: monitoramentoResult.savedPath,
+      file: monitoramento.savedPath,
       extraFiles,
       timestamp: new Date().toISOString(),
     };
   } catch (err) {
-    log(onProgress, `Erro: ${err.message}`);
-    return { ok: false, error: err.message };
+    log(onProgress, `Erro: ${primeiraLinha(err)}`);
+    return { ok: false, error: primeiraLinha(err) };
   } finally {
-    await browser.close();
+    if (browser) await browser.close().catch(() => {});
   }
 }
 

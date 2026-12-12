@@ -10,19 +10,24 @@ const { requireAuth } = require('./middleware/auth');
 const launcherRoutes = require('./routes/launcher');
 const authRoutes = require('./routes/auth');
 const settingsRoutes = require('./routes/settings');
-const cteRoutes = require('./routes/cte');
 const cabotagemRoutes = require('./routes/cabotagem');
 const notasRoutes = require('./routes/notas');
 const statusDiarioRoutes = require('./routes/statusDiario');
 const logRoutes = require('./routes/log');
+const configRoutes = require('./routes/config');
+const mapTilesRoutes = require('./routes/mapTiles');
 const activityLog = require('./services/activityLog');
-const schedule = require('./services/schedule');
+const agendadorRavex = require('./services/agendadorRavex');
+const settings = require('./services/settings');
 const cabotagemDaily = require('./services/cabotagemDaily');
 const statusDiario = require('./services/statusDiario');
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '4173', 10);
-const AUTO_REFRESH_MINUTES = schedule.getAutoRefreshMinutes();
+// por padrao escuta so em localhost: este servidor guarda dados internos da
+// empresa e nao deve ficar acessivel por outros dispositivos na mesma rede. So
+// o Docker/nuvem muda isso (HOST=0.0.0.0), e ai APP_PASSWORD e obrigatoria.
+const HOST = process.env.HOST || '127.0.0.1';
 
 // rede de seguranca: um erro nao tratado em qualquer lugar (ex: uma rota que
 // esqueceu um try/catch, uma promise rejeitada sem .catch) nao pode derrubar
@@ -34,6 +39,10 @@ process.on('uncaughtException', (err) => {
 process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection] o servidor continua rodando, mas isso e um bug pra investigar:', err);
 });
+
+// na nuvem quem recebe o HTTPS e o proxy da plataforma; sem isto o Express acha
+// que toda conexao e HTTP e que todo mundo tem o mesmo IP
+if (settings.estaExposto()) app.set('trust proxy', 1);
 
 app.use(cors());
 app.use(express.json());
@@ -190,23 +199,27 @@ app.post('/api/data/reprocess', async (req, res) => {
 
 app.use('/api/launcher', launcherRoutes);
 app.use('/api/settings', settingsRoutes);
-app.use('/api/cte', cteRoutes);
+app.use('/api/config', configRoutes);
+app.use('/api/map-tiles', mapTilesRoutes);
 app.use('/api/cabotagem', cabotagemRoutes);
 app.use('/api/notas', notasRoutes);
 app.use('/api/status-diario', statusDiarioRoutes);
 app.use('/api/log', logRoutes);
 
-// binda so em localhost: este servidor guarda dados internos da empresa e
-// nao deve ficar acessivel por outros dispositivos na mesma rede
-app.listen(PORT, '127.0.0.1', () => {
+app.listen(PORT, HOST, () => {
   console.log(`Servidor rodando em http://localhost:${PORT}`);
 
-  if (AUTO_REFRESH_MINUTES > 0) {
-    setInterval(() => {
-      console.log(`[scheduler] Atualizando automaticamente a cada ${AUTO_REFRESH_MINUTES} min...`);
-      runAutomationAndRefresh().catch((err) => console.error('[scheduler] erro:', err.message));
-    }, AUTO_REFRESH_MINUTES * 60 * 1000);
+  if (settings.estaExposto() && !settings.isAppPasswordConfigured()) {
+    console.warn('[seguranca] APP_PASSWORD não definida: ninguém consegue entrar no painel até você definir.');
   }
+
+  // horario fixo e/ou intervalo, conforme a tela de Configuracoes
+  agendadorRavex.iniciar((motivo) => {
+    if (automationState.running) return false;
+    console.log(`[agendador] Atualizando o Ravex automaticamente (${motivo})...`);
+    runAutomationAndRefresh().catch((err) => console.error('[agendador] erro:', err.message));
+    return true;
+  });
 
   // verificacao diaria de cabotagem: roda sozinha uma vez por dia, na
   // primeira vez que o painel abre (nao depende de horario fixo)

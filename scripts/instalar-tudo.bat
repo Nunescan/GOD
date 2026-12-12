@@ -6,7 +6,7 @@ REM  usar o projeto nesta maquina. Ele baixa/instala tudo:
 REM    - dependencias do servidor (Node.js)
 REM    - navegador usado pra automatizar o login no Ravex (Playwright)
 REM    - arquivo de configuracao (.env)
-REM    - ambiente Python isolado do CT-e (CZAR)
+REM    - ambiente Python da integracao com o Outlook
 REM ============================================================
 cd /d "%~dp0.."
 
@@ -51,16 +51,16 @@ if not exist ".env" (
 )
 
 echo.
-echo [4/5] Criando ambiente Python isolado do CT-e (cte-czar\venv)...
-cd cte-czar
+echo [4/5] Criando ambiente Python do Outlook (outlook\venv)...
+cd outlook
 python -m venv venv
-if errorlevel 1 goto erro_cte
+if errorlevel 1 goto erro_outlook
 
 echo.
-echo [5/5] Instalando dependencias do CT-e...
+echo [5/5] Instalando dependencias do Outlook...
 call venv\Scripts\python.exe -m pip install --upgrade pip -q
 call venv\Scripts\python.exe -m pip install -r requirements.txt -q
-if errorlevel 1 goto erro_cte
+if errorlevel 1 goto erro_outlook
 cd ..
 
 echo.
@@ -73,13 +73,10 @@ echo   1. De 2 cliques em scripts\abrir-painel.bat pra abrir o painel
 echo   2. Na primeira vez, crie sua senha de acesso ao painel
 echo   3. Va em Configuracoes e preencha suas credenciais do Ravex
 echo.
-echo (Opcional) Pra usar a leitura de CT-e por imagem (OCR) dentro do CT-e,
-echo instale o Tesseract-OCR: https://github.com/UB-Mannheim/tesseract/wiki
-echo.
 pause
 exit /b 0
 
-:erro_cte
+:erro_outlook
 cd ..
 
 :erro

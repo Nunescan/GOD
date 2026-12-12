@@ -5,45 +5,44 @@ entra em Monitoramento, exporta a planilha, e mostra tudo num dashboard com mapa
 tempo real das cargas/caminhões. Também serve como launcher rápido (Outlook, planilhas
 fixas, pastas, etc), com uma tela de senha antes de entrar.
 
-Roda **inteiramente no seu PC** (não é um site na internet) - os dados da empresa e suas
-senhas nunca saem da sua máquina, exceto para o próprio Ravex.
+Por padrão roda **inteiramente no seu PC** - os dados da empresa e suas senhas nunca saem da
+sua máquina, exceto para o próprio Ravex. Também dá pra hospedar com Docker (veja
+[Docker e nuvem](#docker-e-nuvem)).
 
 ## Estrutura do projeto
 
 ```
 GOD/
-├── automation/          # Playwright: login + exportação da planilha do Ravex
+├── automation/          # Playwright: navegador.js (proxy, SSL, retry) + exportação do Ravex
 ├── server/
 │   ├── middleware/        # Autenticação (sessão/cookie do painel)
-│   ├── routes/             # Rotas HTTP (auth, settings, launcher, cte, cabotagem)
+│   ├── routes/             # Rotas HTTP (auth, config, mapTiles, settings, cabotagem...)
 │   ├── services/            # Regras de negócio (settings, excel, geocoding, rotas, picker,
-│   │                          veiculoParser, auxReportParser, cteRunner, cteDashboard,
-│   │                          activityLog, speLookup, cabotagemDaily, schedule)
+│   │                          config, emailTemplate, emailSender, agendadorRavex, rede...)
 │   └── index.js             # Ponto de entrada do servidor
 ├── public/               # Frontend (HTML/CSS/JS puro, sem build)
 │   ├── login.html           # Tela de senha (primeiro acesso cria a senha)
 │   ├── index.html            # Página inicial ("modo gamer")
 │   ├── dashboard.html         # Monitoramento (KPIs, tabela)
 │   ├── mapa.html               # Mapa em tempo real
-│   ├── cte.html                 # Painel do CT-e: dashboard, coleta, processar, relatório, log
 │   ├── cabotagem.html            # Atividades, busca de SPE, verificação diária, e-mails
 │   ├── notas.html                 # Anotações e agenda
-│   ├── settings.html               # Credenciais, senha do painel e atalhos
+│   ├── settings.html               # E-mail, colunas, horário, credenciais, senha e atalhos
+│   ├── vendor/                      # Leaflet e topojson (locais, sem CDN)
 │   └── data/br-states-topo.json     # Fronteiras dos estados (mapa) - dado estático
+├── config.json           # E-mail, colunas e horário (tela de Configurações; não vai pro git)
+├── config.example.json   # Modelo do config.json
 ├── config/
 │   ├── launcher.example.json  # Modelo de atalhos (vai pro git)
 │   ├── launcher.json           # Seus atalhos de verdade (não vai pro git)
 │   ├── columnMap.json           # Mapeamento manual de colunas (se você ajustou algum)
 │   ├── cabotagemConfig.json      # Config da verificação diária (não vai pro git)
-│   ├── schedule.json              # Horário de atualização automática (não vai pro git)
 │   └── secrets.json                # Credenciais do Ravex + hash da senha do painel (não vai pro git)
 ├── data/
 │   ├── downloads/         # Planilhas baixadas do Ravex (não vai pro git)
 │   └── cache/               # Dados já processados/geocodificados (não vai pro git)
-├── cte-czar/              # Programa de análise de CT-e - engines por armador +
-│   ├── cli.py               # cli.py (um único ponto de entrada, chamado pelo painel)
-│   ├── modules/               # Engines (Aliança/Mercosul/Norcoast/Login/Coleta) - o que já existia
-│   └── config/vinculos.json    # Pasta do Outlook <-> armador (não vai pro git)
+├── outlook/               # Ponte com o Outlook do Windows (Python, chamada pelo painel)
+├── Dockerfile, docker-compose.yml
 ├── scripts/               # Scripts .bat de instalação e atalho
 └── docs/
     └── comandos-instalacao.txt  # Lista dos comandos de instalação, pra referência manual
@@ -54,8 +53,8 @@ GOD/
 1. Instale o [Node.js](https://nodejs.org) e o [Python](https://python.org) (versões
    recentes) se ainda não tiver.
 2. Dê 2 cliques em **`scripts\instalar-tudo.bat`** - o instalador único: baixa as
-   dependências do servidor, o navegador do Playwright, e prepara o ambiente Python
-   do CT-e, tudo numa vez só. (Os comandos que ele roda por baixo estão listados em
+   dependências do servidor, o navegador do Playwright, e prepara a integração com o
+   Outlook, tudo numa vez só. (Os comandos que ele roda por baixo estão listados em
    `docs/comandos-instalacao.txt`, caso queira rodar algum na mão ou entender o que
    acontece.)
 3. Dê 2 cliques em `scripts\abrir-painel.bat`. Na primeira vez, a tela de login vai
@@ -80,8 +79,8 @@ Trabalho - clique direito → Enviar para → Área de trabalho). Ele:
 
 Na tela inicial, clique em **"Atualizar monitoramento"** para o robô logar no Ravex,
 abrir Monitoramento e baixar a planilha automaticamente. Isso também roda sozinho a
-cada 10 minutos (ajustável em `AUTO_REFRESH_MINUTES` no `.env`) enquanto o servidor
-estiver ligado.
+cada 10 minutos enquanto o servidor estiver ligado - dá pra mudar o intervalo, ou marcar um
+horário fixo por dia, em **Configurações → Robô do Ravex**.
 
 - **Dashboard**: KPIs (total, em trânsito, entregues, atrasados) + tabela completa
   (cavalo, carreta, motorista, transportadora, datas...), com busca. Clique numa
@@ -92,12 +91,11 @@ estiver ligado.
   dourado) e esconde os demais, traça a rota até o destino, mostra a distância/tempo
   restante e abre um painel do lado com **todas** as informações da carga (cavalo,
   carreta, motorista, transportadora, mais tudo que vier dos outros relatórios).
-- **Configurações**: credenciais do Ravex, senha do painel, mapeamento de colunas e
+- **Configurações**: e-mail do relatório (destino, assunto e texto), colunas do Ravex,
+  horário do robô, credenciais do Ravex, senha do painel, mapeamento de colunas e
   o gerenciador de atalhos (nome, ícone e caminho - com botões "Procurar
   arquivo"/"Procurar pasta" que abrem o seletor nativo do Windows, então você nunca
   precisa digitar o caminho na mão).
-- **CT-e**: dashboard nativo + coleta/processamento/relatório do CZAR direto no
-  painel, com log ao vivo. Veja a seção própria abaixo.
 - **Cabotagem**: histórico de tudo que o painel já fez, configuração do horário de
   atualização, busca de SPE por planilha, verificação diária automática e busca de
   e-mails. Veja a seção própria abaixo.
@@ -146,87 +144,38 @@ roda a automação de novo, mas com o navegador aparecendo na tela, pra você ac
 exatamente onde trava. Se ainda assim não der pra entender, um print automático da
 tela no momento da falha fica salvo em `data/downloads/debug/`.
 
-## CT-e (CZAR)
+Quedas de rede (conexão caiu, timeout, HTTP 502/503/504) são tentadas de novo até 3 vezes, com
+5s de intervalo, e há uma pausa de 2,5s entre uma consulta e outra. Passos que **gravam** no
+Ravex/Trafegus ("Salvar", "Alocar", "Ativar") nunca são repetidos sozinhos, pra não duplicar
+registro, e login recusado também não (senha errada repetida pode bloquear a conta).
 
-`cte-czar/` é o programa de análise de CT-e que você já tinha feito, por armador
-(Aliança, Mercosul, Norcoast) - **não roda mais como um app Streamlit separado, numa
-aba/porta própria**. A essência de cada página virou um único CLI Python
-(`cte-czar/cli.py`, comandos `processar` / `relatorio` / `coletar` / `pastas-outlook`),
-chamado pelo painel sob demanda. Tudo aparece dentro da aba **CT-e** do painel, em
-6 sub-abas:
+## E-mail do relatório
 
-- **Dashboard**: escolha um relatório Excel já gerado (botão "Procurar arquivo", sem
-  precisar arrastar nada) e veja os KPIs e gráficos (total de CTEs, valor de
-  mercadoria, frete, containers, top 10 destinos/valores, CTEs por data) - a mesma
-  análise que o antigo `main.py` mostrava, recalculada nativamente pelo painel
-  (`server/services/cteDashboard.js`), sem depender de Python pra essa parte.
-- **Coleta**: escaneia as pastas do Outlook, deixa vincular cada uma a um armador
-  (salvo em `cte-czar/config/vinculos.json`) e baixa os anexos (PDF/XML/ZIP/EML) com
-  um botão.
-- **Processar**: escolhe a pasta com os PDFs/XMLs baixados (seletor nativo do
-  Windows) e organiza/renomeia tudo por CTE/container.
-- **Relatório**: gera o Excel consolidado a partir de uma pasta já processada.
-- **Pagamentos**: veja a seção própria abaixo.
-- **Log**: mostra ao vivo tudo que o comando em execução está fazendo (e o resultado,
-  quando termina) - sem precisar abrir terminal nenhum.
+Destino, assunto, texto e colunas ficam em **Configurações** e são gravados no `config.json`. O
+texto é um template: `{{data}}`, `{{total}}`, `{{placa}}`, `{{status}}`, `{{tabela}}`... (a tela
+lista todas e tem pré-visualização).
 
-**Primeira vez:** dê 2 cliques em `scripts\instalar-cte.bat` (cria o ambiente Python
-isolado em `cte-czar/venv` e instala as dependências - pandas, openpyxl, opencv,
-pywin32, etc).
+- O trecho que usa variável **da carga** é repetido pra cada carga. Este template, com 2 cargas:
 
-Bugs corrigidos ao organizar isso:
-- `modules/login_engine/login_engine.py` tinha os caminhos do Tesseract-OCR e do
-  Poppler fixos pro perfil `caanunes` de outro PC - agora usam variável de ambiente
-  com fallback pro PATH do sistema.
-- `modules/download_anexos.py`: o filtro de "período (dias)" na Coleta nunca era
-  aplicado de verdade, e havia um limite escondido de 999 itens por pasta que
-  descartava o resto silenciosamente. Corrigido - agora ordena por data, respeita o
-  período pedido de verdade e processa a pasta inteira dentro do período.
-- Todo `print()` com emoji quebrava quando o Python era chamado como processo filho
-  no Windows (codificação padrão não aceita emoji fora de um console de verdade) -
-  `cli.py` força UTF-8 na saída.
+  ```
+  Olá,
+  A placa {{placa}} está com status {{status}}.
+  ```
 
-> A leitura automática de número de CT-e por OCR (usada dentro do processamento de
-> alguns armadores) precisa do Tesseract-OCR instalado no Windows - **ainda não está
-> instalado nesta máquina**. Instruções aparecem no final do `instalar-cte.bat`.
-> A página de Configuração do CZAR (modelo de template pra OCR) ainda não foi portada
-> pro painel nesta rodada.
+  vira uma linha "A placa ..." pra cada uma. No assunto, os valores são juntados.
+- O nome de qualquer coluna da sua planilha também vale, ex: `{{Container}}`.
+- **Atraso** não existe no export do Ravex: é quanto tempo já passou da previsão de chegada.
 
-### Pagamentos
-
-Você tinha 4 planilhas separadas de "Controle de Pagamento" (uma por armador -
-Aliança, Login, Mercosul, Norcoast), cada uma com ~30 colunas parecidas mas não
-idênticas. A sub-aba **Pagamentos** sintetiza isso numa **planilha-modelo única**
-(`server/services/pagamentos.js`, 28 colunas: CTE, NF, Tomador, Origem/Destino,
-Filial, Valor Frete, Valor Mercadoria, Ad-Valorem, ICMS, BAF, Taxa Seca, Diferença de
-validação, etc, com cabeçalho estilizado e filtro automático):
-
-1. **Baixar modelo** - baixa a planilha vazia, pronta pra preencher com os CT-e do
-   período (um campo "Armador" identifica de qual armador é cada linha).
-2. Preenche com os dados (pode juntar os 4 armadores na mesma planilha).
-3. **Carregar planilha preenchida** - escolhe o arquivo (seletor nativo) e o painel
-   monta um dashboard: total de CT-e, valor de frete/mercadoria/ad-valorem/BAF,
-   quebra por armador e por filial, e uma lista de **CT-e com diferença de validação**
-   (pra conferir antes de pagar).
-4. **Enviar por e-mail** - abre um rascunho no Outlook com a planilha já anexada,
-   assunto preenchido, pronto pra você revisar o destinatário/texto e clicar em
-   Enviar. **De propósito, não envia sozinho** - enviar e-mail é uma ação que só você
-   deve confirmar.
-
-> Como o modelo é escrito por nós, a leitura casa por nome exato de coluna (sem
-> precisar adivinhar por palavra-chave, diferente do Monitoramento do Ravex). Se
-> precisar de mais colunas, é só editar `TEMPLATE_HEADERS` em
-> `server/services/pagamentos.js`.
+O envio abre um rascunho no Outlook do PC. Se `SMTP_HOST` estiver no `.env`, o e-mail sai direto
+por SMTP.
 
 ## Cabotagem
 
 Aba nova, com 4 sub-abas:
 
 - **Atividades**: histórico de tudo que o painel já fez (atualizações do Ravex,
-  comandos do CT-e, verificações de cabotagem - com data/hora e se deu certo ou não),
-  salvo em `data/cache/activity-log.json` (sobrevive a reinícios do servidor). Também
-  é onde fica o campo pra configurar de quantos em quantos minutos o Ravex atualiza
-  sozinho (`config/schedule.json` - vale a partir da próxima vez que o painel abrir).
+  comandos do Outlook, verificações de cabotagem - com data/hora e se deu certo ou não),
+  salvo em `data/cache/activity-log.json` (sobrevive a reinícios do servidor).
 - **Buscar SPEs**: escolha qualquer planilha (ex: a programação de cabotagem que você
   recebe por e-mail), aponte com um clique qual coluna tem a SPE (e, se quiser, uma
   coluna de data pra filtrar), e o painel cruza cada SPE com os dados mais recentes do
@@ -243,8 +192,8 @@ Aba nova, com 4 sub-abas:
   corpo) - por exemplo "programação, cabotagem" - e lista assunto/remetente/data/se
   tem anexo.
 
-> Isso usa a mesma automação local do Outlook que a Coleta do CT-e já usava
-> (`cte-czar/cli.py`, comandos `buscar-anexo` e `buscar-emails`) - ou seja, é o
+> Isso usa a automação local do Outlook (`outlook/cli.py`, comandos `buscar-anexo` e
+> `buscar-emails`) - ou seja, é o
 > **Outlook instalado no Windows**, não o Outlook Web. Uma integração com o Outlook
 > Web/Microsoft Graph exigiria cadastrar um aplicativo no Azure AD da empresa e pedir
 > permissão de acesso ao e-mail - bem mais complexo, e provavelmente precisaria da
@@ -285,7 +234,8 @@ certa em `FIELD_KEYWORDS`.
   GitHub - estão no `.gitignore`. Só os arquivos `.example`/template são versionados.
 - `.env` continua funcionando como alternativa/fallback pras credenciais do Ravex,
   mas também nunca é commitado.
-- O servidor só escuta em `127.0.0.1` (localhost) - ninguém na rede consegue acessar.
+- No PC, o servidor só escuta em `127.0.0.1` (localhost) - ninguém na rede consegue acessar.
+- `config.json` não guarda senha nenhuma; a do SMTP fica só no `.env`.
 - O seletor de arquivo/pasta (Configurações → atalhos) abre uma caixa de diálogo
   nativa do Windows via PowerShell - só mostra a janela, quem escolhe o caminho é
   você, na hora.
@@ -297,12 +247,46 @@ certa em `FIELD_KEYWORDS`.
   ficam em cache em `data/cache/` pra não repetir buscas.
 - As fronteiras dos estados no mapa vêm de um TopoJSON simplificado de domínio público
   ([gist de ppKrauss](https://gist.github.com/ppKrauss/0c33364240e841fa23e78b21005f792c)),
-  já salvo localmente em `public/data/br-states-topo.json` (8KB) - servido pelo próprio
-  painel, sem depender do gist em tempo de execução (só a biblioteca `topojson-client`,
-  que converte o arquivo, vem de CDN - igual ao Leaflet).
+  já salvo localmente em `public/data/br-states-topo.json` (8KB). O Leaflet e o
+  `topojson-client` também são servidos pelo próprio painel (`public/vendor/`), sem CDN.
 - `npm audit` mostra uma vulnerabilidade moderada indireta (via `uuid`, dependência do
   `exceljs`) sem correção estável disponível ainda; risco baixo pro uso deste projeto
   (não expõe rede, uso pessoal).
+
+## Rede da empresa (proxy, antivírus, firewall)
+
+- **Mapa:** o navegador pede o fundo do mapa pro próprio painel (`/api/map-tiles/...`), e quem
+  busca lá fora é o servidor. Isso resolve bloqueio aplicado ao *navegador*; se o firewall bloquear
+  o *PC inteiro*, configure `PROXY_SERVER` ou hospede o painel fora da rede. Sem o fundo, os
+  caminhões e as fronteiras dos estados continuam aparecendo.
+- **Fornecedor do mapa:** o CARTO passou a exigir chave em 2026 (sem ela, todo quadrado vem com
+  "API KEY REQUIRED"). O padrão agora é o OpenStreetMap; com `CARTO_API_KEY` volta o visual antigo.
+- **Proxy:** `PROXY_SERVER`, `PROXY_USERNAME` e `PROXY_PASSWORD` no `.env`. O mapa e o geocoding
+  só suportam autenticação básica (não NTLM/Kerberos).
+- **Certificado:** `IGNORE_SSL_ERRORS=true` (padrão no PC) aceita o certificado trocado pelo
+  antivírus. Use `false` em qualquer outra rede.
+
+## Docker e nuvem
+
+```
+copy .env.example .env      (preencha; APP_PASSWORD é obrigatória)
+docker compose up -d --build
+```
+
+No Render/Railway, crie um serviço a partir do repositório (eles detectam o `Dockerfile`) e
+cadastre as variáveis do `.env.example` no painel deles - no mínimo `APP_PASSWORD`,
+`RAVEX_USERNAME` e `RAVEX_PASSWORD`. A porta vem da variável `PORT` deles.
+
+Antes de hospedar fora: isso coloca dados internos e a senha do Ravex num servidor de terceiros.
+Combine com o TI da empresa.
+
+O que **não** funciona fora do Windows: Outlook (use SMTP), seletor de arquivo nativo, atalhos e,
+por consequência, escolher a planilha do Status Diário pela tela.
+
+Limites do plano gratuito do Render: 512MB de memória (pouco pro Chromium), dorme após 15 minutos
+sem acesso (o robô agendado não roda dormindo), apaga os arquivos a cada reinício (o `config.json`
+volta ao padrão) e bloqueia SMTP nas portas 25, 465 e 587. Pra uso diário, prefira um plano com
+disco persistente montado em `/app/config` e `/app/data`.
 
 ## Publicando no GitHub
 
@@ -324,6 +308,6 @@ git remote add origin <url-do-seu-repositorio>
 git push -u origin main
 ```
 
-Confira antes com `git status` que `.env`, `config/secrets.json`,
-`config/launcher.json` e `cte-czar/venv/` não aparecem na lista (devem estar
+Confira antes com `git status` que `.env`, `config.json`, `config/secrets.json` e
+`config/launcher.json` não aparecem na lista (devem estar
 ignorados). Nunca force a inclusão deles.

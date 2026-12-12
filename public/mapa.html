@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mapa - Cesar Augusto</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 <style>
   html, body { height: 100%; }
@@ -48,12 +48,13 @@
     <div class="map-detail" id="summaryPanel">
       <div class="row"><span class="k">Caminhões no mapa</span><span id="totalPoints">0</span></div>
       <div class="row"><span class="k">Última atualização</span><span id="lastUpdate">--</span></div>
+      <div class="hint" id="avisoFundo" style="display:none; margin-top:8px;">⚠️ Fundo do mapa indisponível: o servidor não conseguiu baixar as imagens. Os caminhões continuam na posição certa.</div>
     </div>
   </div>
 </div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/topojson-client@3/dist/topojson-client.min.js"></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/topojson/topojson-client.min.js"></script>
 <script src="js/common.js"></script>
 <script src="js/mapa.js"></script>
 </body>

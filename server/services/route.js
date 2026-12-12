@@ -1,3 +1,5 @@
+const { fetchExterno } = require('./rede');
+
 // Estima distancia/tempo restante entre a posicao atual e o destino.
 // Tenta uma rota real de estrada via OSRM (servidor publico de demonstracao,
 // sem chave); se falhar ou nao responder, cai numa estimativa em linha reta.
@@ -17,7 +19,7 @@ async function estimateRemaining(fromGeo, toGeo) {
 
   try {
     const url = `https://router.project-osrm.org/route/v1/driving/${fromGeo.lng},${fromGeo.lat};${toGeo.lng},${toGeo.lat}?overview=false`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    const res = await fetchExterno(url, { timeoutMs: 5000 });
     const data = await res.json();
     if (data && data.code === 'Ok' && data.routes && data.routes[0]) {
       const r = data.routes[0];

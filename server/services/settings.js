@@ -54,6 +54,17 @@ function setTrafegusCredentials(username, password) {
 }
 
 // --- senha de acesso ao painel ---
+// APP_PASSWORD (ambiente) e a senha usada na nuvem, onde o disco e apagado a
+// cada reinicio. Se uma senha for salva pela tela, ela passa a valer.
+function senhaDoAmbiente() {
+  return process.env.APP_PASSWORD || '';
+}
+
+// true quando o servidor escuta alem do proprio PC (Docker/nuvem)
+function estaExposto() {
+  return !['127.0.0.1', 'localhost', '::1'].includes(process.env.HOST || '127.0.0.1');
+}
+
 function hashPassword(password, salt) {
   const usedSalt = salt || crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, usedSalt, 64).toString('hex');
@@ -62,7 +73,7 @@ function hashPassword(password, salt) {
 
 function isAppPasswordConfigured() {
   const s = readSecrets();
-  return Boolean(s.appAuth && s.appAuth.hash);
+  return Boolean((s.appAuth && s.appAuth.hash) || senhaDoAmbiente());
 }
 
 function setAppPassword(password) {
@@ -73,7 +84,11 @@ function setAppPassword(password) {
 
 function verifyAppPassword(password) {
   const s = readSecrets();
-  if (!s.appAuth || !s.appAuth.hash) return false;
+  if (!s.appAuth || !s.appAuth.hash) {
+    if (!senhaDoAmbiente()) return false;
+    const sha = (t) => crypto.createHash('sha256').update(String(t)).digest();
+    return crypto.timingSafeEqual(sha(password), sha(senhaDoAmbiente()));
+  }
   const attempt = hashPassword(password, s.appAuth.salt);
   const a = Buffer.from(attempt.hash, 'hex');
   const b = Buffer.from(s.appAuth.hash, 'hex');
@@ -88,4 +103,5 @@ module.exports = {
   isAppPasswordConfigured,
   setAppPassword,
   verifyAppPassword,
+  estaExposto,
 };
