@@ -413,7 +413,10 @@ tbody tr:hover { background: var(--surface-2); }
 .badge.neutral { background: var(--surface-2); color: var(--muted); }
 
 /* ---------- Map page ---------- */
-#map { position: absolute; inset: 0; }
+#map { position: absolute; inset: 0; background: #14171f; }
+
+/* mapa claro (OpenStreetMap) escurecido pra combinar com o tema */
+.tiles-escuros { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.6); }
 
 .map-shell { position: relative; flex: 1; }
 
@@ -596,6 +599,35 @@ tbody tr:hover { background: var(--surface-2); }
 
 .save-msg { font-size: 13px; color: var(--status-good); }
 .save-msg.error { color: var(--status-critical); }
+
+/* ---------- E-mail e relatorio (Configuracoes) ---------- */
+.lista-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.lista-checks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--brand-gold); color: var(--text-primary); }
+
+.previa-email { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
 
 /* ---------- Editor de atalhos ---------- */
 .shortcut-list {

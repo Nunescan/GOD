@@ -5,7 +5,7 @@
 // ---------- configuracao de horario (Ravex) ----------
 async function loadSchedule() {
   const data = await fetchJSON('/api/cabotagem/schedule').catch(() => ({ autoRefreshMinutes: 10 }));
-  document.getElementById('autoRefreshInput').value = data.autoRefreshMinutes || 10;
+  document.getElementById('autoRefreshInput').value = data.autoRefreshMinutes;
 }
 
 document.getElementById('saveScheduleBtn').addEventListener('click', async () => {
@@ -17,7 +17,7 @@ document.getElementById('saveScheduleBtn').addEventListener('click', async () =>
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ autoRefreshMinutes }),
     });
-    scheduleMsg.textContent = 'Salvo! Vale a partir da próxima vez que o painel abrir.';
+    scheduleMsg.textContent = 'Salvo! Já está valendo.';
   } catch (err) {
     scheduleMsg.textContent = `Erro: ${err.message}`;
   }
@@ -145,11 +145,11 @@ document.getElementById('diariaTestarBtn').addEventListener('click', async () =>
       body: JSON.stringify({ pasta: diariaPasta.value, assunto: diariaAssunto.value }),
     });
     const poll = setInterval(async () => {
-      const status = await fetchJSON('/api/cte/status');
+      const status = await fetchJSON('/api/cabotagem/outlook/status');
       if (!status.running) {
         clearInterval(poll);
         if (status.lastExitCode !== 0) {
-          msg.textContent = `Não encontrou (veja a aba CT-e > Log pra detalhes).`;
+          msg.textContent = `Não encontrou: ${(status.log.filter((l) => !/^Encerrado/.test(l.message)).pop() || {}).message || 'veja a aba Log'}`;
           return;
         }
         const preview = await fetchJSON('/api/cabotagem/diaria/preview-teste', { method: 'POST' }).catch((err) => {
@@ -228,7 +228,7 @@ document.getElementById('emailsBuscarBtn').addEventListener('click', async () =>
       body: JSON.stringify({ pasta, palavras }),
     });
     const poll = setInterval(async () => {
-      const status = await fetchJSON('/api/cte/status');
+      const status = await fetchJSON('/api/cabotagem/outlook/status');
       if (!status.running) {
         clearInterval(poll);
         if (status.lastResult && status.lastResult.emails) {
@@ -243,7 +243,7 @@ document.getElementById('emailsBuscarBtn').addEventListener('click', async () =>
             </tr>
           `).join('') || '<tr><td colspan="4" class="empty-state">Nenhum e-mail encontrado.</td></tr>';
         } else {
-          msg.textContent = 'Nenhum resultado (veja a aba CT-e > Log).';
+          msg.textContent = `Nenhum resultado: ${(status.log.filter((l) => !/^Encerrado/.test(l.message)).pop() || {}).message || 'veja a aba Log'}`;
         }
       }
     }, 1500);

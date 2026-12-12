@@ -264,7 +264,8 @@
       <p class="hint">
         Desligado por padrão - o normal é você abrir o rascunho na aba "Relatório" e clicar em Enviar. Se ligar
         aqui, todo dia no horário escolhido o painel roda a verificação da planilha de novo (dado fresco) e manda
-        o e-mail sozinho, sem abrir janela nenhuma, direto pros destinatários configurados.
+        o e-mail sozinho, sem abrir janela nenhuma, direto pros destinatários configurados. O assunto e o texto do e-mail ficam em
+        <a href="settings.html#email">Configurações</a>.
       </p>
       <div class="field-row">
         <div class="field">
@@ -311,8 +312,8 @@
       <div class="section-title">Configurações de horário</div>
       <div class="field-row">
         <div class="field" style="max-width:220px;">
-          <label for="autoRefreshInput">Atualizar Ravex a cada (minutos)</label>
-          <input type="number" id="autoRefreshInput" min="1">
+          <label for="autoRefreshInput">Atualizar Ravex a cada (minutos, 0 = desligado)</label>
+          <input type="number" id="autoRefreshInput" min="0" max="1440">
         </div>
       </div>
       <div class="form-actions">

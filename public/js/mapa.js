@@ -18,13 +18,24 @@ const STATUS_COLOR_VAR = {
 };
 
 const map = L.map('map', { zoomControl: true }).setView(BRAZIL_CENTER, 4);
+map.zoomControl.setPosition('topright'); // no canto esquerdo ficava em cima da busca
 
-// tiles escuros (CARTO Dark Matter) - gratuito, sem chave, combina com o tema
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-  attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-  subdomains: 'abcd',
-  maxZoom: 19,
-}).addTo(map);
+// fundo do mapa: as imagens vem do nosso proprio servidor (/api/map-tiles), que
+// busca la fora - o navegador nunca fala direto com o servidor de mapas, que o
+// firewall da empresa bloqueia. Qual fornecedor usar e decisao do servidor.
+async function carregarFundoDoMapa() {
+  const info = await fetchJSON('/api/map-tiles/info').catch(() => ({ maxZoom: 19, attribution: '', escurecer: false }));
+  const avisoFundo = document.getElementById('avisoFundo');
+  L.tileLayer('/api/map-tiles/{z}/{x}/{y}{r}.png', {
+    attribution: info.attribution,
+    maxZoom: info.maxZoom,
+    className: info.escurecer ? 'tiles-escuros' : '',
+  })
+    .on('tileerror', () => { avisoFundo.style.display = 'block'; })
+    .on('tileload', () => { avisoFundo.style.display = 'none'; })
+    .addTo(map);
+}
+carregarFundoDoMapa();
 
 // fronteiras dos estados brasileiros - so linha bem fraca separando, sem
 // preenchimento, e sem interceptar clique (fica "atras" dos marcadores)

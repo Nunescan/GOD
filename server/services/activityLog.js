@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-// Historico do que o painel ja fez (automacao do Ravex, comandos do CT-e,
+// Historico do que o painel ja fez (automacao do Ravex, comandos do Outlook,
 // verificacoes de cabotagem...). Fica salvo em disco pra sobreviver a
 // reinicios do servidor - diferente do log de execucao "ao vivo" de cada
 // automacao (que e só o que aconteceu NAQUELA rodada), isso aqui e o

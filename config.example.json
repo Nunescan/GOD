@@ -1,0 +1,19 @@
+{
+  "email": {
+    "destinatarios": "nome@empresa.com.br; outro@empresa.com.br",
+    "assunto": "{{relatorio}} - {{data}}",
+    "corpo": "{{cabecalho}}\n\n{{mensagem}}\n\n{{resumo}}\n\n{{tabela}}\n\nEste e-mail foi gerado automaticamente pelo Painel Cesar Augusto (sistema de monitoramento de cargas) - não é necessário responder."
+  },
+  "robo": {
+    "horarioExecucao": "07:30",
+    "intervaloMinutos": 10
+  },
+  "relatorio": {
+    "colunasRavex": [
+      "motorista",
+      "posicaoAtual",
+      "kmRestante",
+      "status"
+    ]
+  }
+}

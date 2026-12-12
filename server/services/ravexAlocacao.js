@@ -1,8 +1,8 @@
-const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 const { getRavexCredentials } = require('./settings');
 const activityLog = require('./activityLog');
+const { abrirNavegador, novoContexto, abrirPaginaComRetry } = require('../../automation/navegador');
 
 // ATENCAO: esta automacao escreve de verdade no Ravex (aloca um cavalo,
 // carreta e motorista numa SPE de producao). Diferente do resto do painel
@@ -29,7 +29,7 @@ const PASSWORD_SELECTOR = 'input[formcontrolname="password"]';
 const DEBUG_DIR = path.resolve(__dirname, '../../data/downloads/debug');
 
 // estado da automacao em memoria (igual ao padrao do resto do painel -
-// cteRunner, cabotagemDaily) - roda em segundo plano, o front acompanha via
+// outlookRunner, cabotagemDaily) - roda em segundo plano, o front acompanha via
 // getStatus() enquanto o navegador faz o trabalho (pode levar um tempo)
 const state = {
   running: false,
@@ -105,13 +105,13 @@ async function executarAlocacao({ spe, placaCavalo, placaCarreta, cpfMotorista }
     return { ok: false, error: 'Informe placa do cavalo, placa da carreta e CPF do motorista' };
   }
 
-  const browser = await chromium.launch({ headless: false });
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const browser = await abrirNavegador({ headless: false });
+  const context = await novoContexto(browser);
   const page = await context.newPage();
 
   try {
     log('Fazendo login no Ravex...');
-    await page.goto(LOGIN_URL, { waitUntil: 'networkidle', timeout: 60000 });
+    await abrirPaginaComRetry(page, LOGIN_URL, log);
     await page.fill(LOGIN_SELECTOR, username);
     await page.fill(PASSWORD_SELECTOR, password);
     const loginButton = page.locator(
@@ -122,7 +122,7 @@ async function executarAlocacao({ spe, placaCavalo, placaCarreta, cpfMotorista }
     await page.waitForLoadState('networkidle', { timeout: 60000 });
 
     log('Abrindo Programação de Transporte...');
-    await page.goto(ALOCACAO_URL, { waitUntil: 'networkidle', timeout: 60000 });
+    await abrirPaginaComRetry(page, ALOCACAO_URL, log);
 
     log(`Buscando a SPE ${spe}...`);
     const searchInput = page.locator('input[placeholder="Código"]').first();

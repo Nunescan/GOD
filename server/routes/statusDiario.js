@@ -2,7 +2,8 @@ const express = require('express');
 const path = require('path');
 const { exec } = require('child_process');
 const statusDiario = require('../services/statusDiario');
-const cteRunner = require('../services/cteRunner');
+const { enviar } = require('../services/emailSender');
+const { salvarConfig, lerConfig, ConfigInvalida } = require('../services/config');
 const ravexAlocacao = require('../services/ravexAlocacao');
 const trafegusAtivacao = require('../services/trafegusAtivacao');
 const motoristaVerificacao = require('../services/motoristaVerificacao');
@@ -138,7 +139,7 @@ router.post('/reverificar', (req, res) => {
   }
 });
 
-const NOMES_GRUPO = { pendencia: 'Pendências', faturada: 'Faturadas', transito: 'Em Trânsito' };
+const { NOMES_GRUPO } = statusDiario;
 
 router.get('/baixar-excel', async (req, res) => {
   try {
@@ -180,23 +181,15 @@ router.post('/enviar-email', async (req, res) => {
     if (!cfg || !cfg.lastResult || !cfg.lastResult.ok) {
       return res.status(400).json({ ok: false, error: 'Rode a verificação antes de gerar o e-mail' });
     }
-    const { para, anexar, anexarExcel, anexarPdf, grupo, spes, mensagem, assunto: assuntoCustom } = req.body || {};
+    const { para, anexarExcel, anexarPdf, grupo, spes, mensagem } = req.body || {};
     const resultado = statusDiario.filtrarPorSpes(statusDiario.filtrarPorGrupo(cfg.lastResult, grupo), spes);
-    // anexarExcel/anexarPdf sao independentes - da pra mandar so um, os dois,
-    // ou nenhum. "anexar" (sem sufixo) continua funcionando como antes, so
-    // pro Excel, pra nao quebrar quem ja chamava essa rota do jeito antigo.
-    const querExcel = anexarExcel !== undefined ? Boolean(anexarExcel)
-      : anexar !== undefined ? Boolean(anexar)
-      : cfg.anexarExcel !== false;
-    const querPdf = Boolean(anexarPdf);
+    // anexarExcel/anexarPdf sao independentes - da pra mandar so um, os dois, ou nenhum
+    const querExcel = anexarExcel !== undefined ? Boolean(anexarExcel) : cfg.anexarExcel !== false;
     const anexos = [];
     if (querExcel) anexos.push(await statusDiario.gerarPlanilhaBonita(resultado));
-    if (querPdf) anexos.push(await statusDiario.gerarPdf(resultado));
-    const hoje = new Date().toLocaleDateString('pt-BR');
-    const assunto = assuntoCustom || `${grupo ? NOMES_GRUPO[grupo] || grupo : 'Status Diário de Embarques'} - ${hoje}`;
-    const corpoHtml = statusDiario.gerarEmailHtml(resultado, mensagem);
-    const destinatarios = para || cfg.destinatarios || '';
-    const result = cteRunner.enviarEmail(destinatarios, assunto, corpoHtml, anexos, false, true);
+    if (anexarPdf) anexos.push(await statusDiario.gerarPdf(resultado));
+    const { assunto, html } = statusDiario.montarEmail(resultado, { grupo, mensagem });
+    const result = await enviar({ para: para || lerConfig().email.destinatarios, assunto, html, anexos });
     if (!result.ok) return res.status(409).json(result);
     res.json(result);
   } catch (err) {
@@ -215,10 +208,12 @@ router.post('/envio-config', (req, res) => {
     if (envioAutomatico && !/^\d{1,2}:\d{2}$/.test(horaEnvio || '')) {
       return res.status(400).json({ ok: false, error: 'Informe um horário válido (ex: 08:00) pra ligar o envio automático' });
     }
+    // o destinatario mora no config.json (o mesmo da tela de Configuracoes)
+    salvarConfig({ email: { destinatarios: destinatarios || '' } });
     const atual = statusDiario.readConfig() || {};
+    delete atual.destinatarios;
     statusDiario.writeConfig({
       ...atual,
-      destinatarios: destinatarios || '',
       envioAutomatico: Boolean(envioAutomatico),
       horaEnvio: horaEnvio || '',
       anexarExcel: anexarExcel === undefined ? true : Boolean(anexarExcel),
@@ -226,7 +221,7 @@ router.post('/envio-config', (req, res) => {
     });
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ ok: false, error: err.message });
+    res.status(err instanceof ConfigInvalida ? 400 : 500).json({ ok: false, error: err.message });
   }
 });
 

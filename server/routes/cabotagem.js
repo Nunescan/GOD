@@ -1,10 +1,10 @@
 const express = require('express');
 const path = require('path');
-const cteRunner = require('../services/cteRunner');
+const outlookRunner = require('../services/outlookRunner');
 const speLookup = require('../services/speLookup');
 const cabotagemDaily = require('../services/cabotagemDaily');
 const activityLog = require('../services/activityLog');
-const schedule = require('../services/schedule');
+const { getIntervaloMinutos, salvarConfig, ConfigInvalida } = require('../services/config');
 const { pickFile } = require('../services/nativePicker');
 
 const router = express.Router();
@@ -15,17 +15,16 @@ router.get('/atividades', (req, res) => {
 });
 
 router.get('/schedule', (req, res) => {
-  res.json({ autoRefreshMinutes: schedule.getAutoRefreshMinutes() });
+  res.json({ autoRefreshMinutes: getIntervaloMinutos() });
 });
 
 router.post('/schedule', (req, res) => {
-  const { autoRefreshMinutes } = req.body || {};
-  const minutos = parseInt(autoRefreshMinutes, 10);
-  if (!Number.isFinite(minutos) || minutos < 1) {
-    return res.status(400).json({ ok: false, error: 'Informe um número de minutos válido' });
+  try {
+    salvarConfig({ robo: { intervaloMinutos: (req.body || {}).autoRefreshMinutes } });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(err instanceof ConfigInvalida ? 400 : 500).json({ ok: false, error: err.message });
   }
-  schedule.setAutoRefreshMinutes(minutos);
-  res.json({ ok: true });
 });
 
 // ---------- busca de SPE por planilha avulsa ----------
@@ -79,7 +78,7 @@ router.post('/spe/exportar', async (req, res) => {
 router.post('/emails/buscar', (req, res) => {
   const { pasta, palavras, limite } = req.body || {};
   if (!pasta) return res.status(400).json({ ok: false, error: 'Escolha a pasta do Outlook' });
-  const result = cteRunner.buscarEmails(pasta, palavras, limite);
+  const result = outlookRunner.buscarEmails(pasta, palavras, limite);
   if (!result.ok) return res.status(409).json(result);
   res.json(result);
 });
@@ -114,7 +113,7 @@ router.post('/diaria/testar-busca', (req, res) => {
   const { pasta, assunto } = req.body || {};
   if (!pasta) return res.status(400).json({ ok: false, error: 'Escolha a pasta do Outlook' });
   const destino = path.resolve(__dirname, '../../data/downloads/cabotagem-teste.xlsx');
-  const result = cteRunner.buscarAnexo(pasta, assunto || null, destino);
+  const result = outlookRunner.buscarAnexo(pasta, assunto || null, destino);
   if (!result.ok) return res.status(409).json(result);
   res.json({ ok: true, destino });
 });
@@ -126,8 +125,9 @@ router.post('/diaria/preview-teste', async (req, res) => {
   res.json(result);
 });
 
-router.get('/status', (req, res) => {
-  res.json(cteRunner.getStatus());
+// andamento do comando do Outlook (busca de anexo / busca de e-mails)
+router.get('/outlook/status', (req, res) => {
+  res.json(outlookRunner.getStatus());
 });
 
 module.exports = router;

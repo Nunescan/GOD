@@ -1,9 +1,9 @@
-const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 const XLSX = require('xlsx');
 const { getRavexCredentials } = require('./settings');
 const activityLog = require('./activityLog');
+const { abrirNavegador, novoContexto, comRetry, abrirPagina, abrirPaginaComRetry, pausaEntreConsultas } = require('../../automation/navegador');
 
 // ATENCAO: mexe de verdade no Ravex (abre uma consulta de situacao
 // cadastral pra um veiculo real). Roda com o navegador VISIVEL de proposito
@@ -132,26 +132,31 @@ async function buscarResultadoNaGrade(page, placa, log, esperaMs) {
   log(`Aguardando ${Math.round(esperaMs / 1000)}s antes de conferir o resultado na grade...`);
   await page.waitForTimeout(esperaMs);
 
-  log('Voltando pra grade de situações cadastrais...');
-  await page.goto(GRID_URL, { waitUntil: 'networkidle', timeout: 60000 });
-  await page.waitForTimeout(1000);
+  // so leitura - pode repetir a vontade se a rede cair (a consulta ja foi salva)
+  const arquivo = await comRetry(async () => {
+    log('Voltando pra grade de situações cadastrais...');
+    await abrirPagina(page, GRID_URL);
+    await page.waitForTimeout(1000);
 
-  log(`Buscando "${placa}" na grade...`);
-  const busca = page.locator('input[aria-label="Pesquisar na grade de dados"]').first();
-  await busca.waitFor({ state: 'visible', timeout: 30000 });
-  await busca.click();
-  await busca.fill(placa);
-  await page.waitForTimeout(2000); // grade filtra sozinha, sem precisar de Enter
+    log(`Buscando "${placa}" na grade...`);
+    const busca = page.locator('input[aria-label="Pesquisar na grade de dados"]').first();
+    await busca.waitFor({ state: 'visible', timeout: 30000 });
+    await busca.click();
+    await busca.fill(placa);
+    await page.waitForTimeout(2000); // grade filtra sozinha, sem precisar de Enter
 
-  fs.mkdirSync(EXPORT_DIR, { recursive: true });
-  log('Exportando planilha da grade filtrada...');
-  const downloadPromise = page.waitForEvent('download', { timeout: 30000 });
-  const exportBtn = page.locator('[aria-label="Exportar todos os dados"]').first();
-  await exportBtn.waitFor({ state: 'visible', timeout: 15000 });
-  await exportBtn.click();
-  const download = await downloadPromise;
-  const arquivo = path.join(EXPORT_DIR, `${placa}_${Date.now()}.xlsx`);
-  await download.saveAs(arquivo);
+    fs.mkdirSync(EXPORT_DIR, { recursive: true });
+    log('Exportando planilha da grade filtrada...');
+    const exportBtn = page.locator('[aria-label="Exportar todos os dados"]').first();
+    await exportBtn.waitFor({ state: 'visible', timeout: 15000 });
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30000 }),
+      exportBtn.click(),
+    ]);
+    const destino = path.join(EXPORT_DIR, `${placa}_${Date.now()}.xlsx`);
+    await download.saveAs(destino);
+    return destino;
+  }, { log, rotulo: 'Ler resultado na grade' });
   log(`Planilha salva em ${arquivo} - lendo colunas B/G/H/L...`);
 
   const workbook = XLSX.readFile(arquivo);
@@ -190,7 +195,7 @@ async function processarUmaPlaca(page, placaBruta, esperaStatusMs, log) {
   if (!placa) return { ok: false, error: 'Placa vazia' };
 
   log('Abrindo formulário de adicionar consulta de veículo...');
-  await page.goto(ADICIONAR_URL, { waitUntil: 'networkidle', timeout: 60000 });
+  await abrirPaginaComRetry(page, ADICIONAR_URL, log);
   await page.waitForTimeout(1500);
 
   const encontrouVeiculo = await selecionarVeiculoPorPlaca(page, placa, log);
@@ -267,13 +272,13 @@ async function executarVerificacao({ placas, esperaStatusMs = ESPERA_STATUS_PADR
   }
   if (lista.length === 0) return { ok: false, error: 'Informe ao menos uma placa' };
 
-  const browser = await chromium.launch({ headless: Boolean(headless) });
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const browser = await abrirNavegador({ headless: Boolean(headless) });
+  const context = await novoContexto(browser);
   const loginPage = await context.newPage();
 
   try {
     log('Fazendo login no Ravex...');
-    await loginPage.goto(LOGIN_URL, { waitUntil: 'networkidle', timeout: 60000 });
+    await abrirPaginaComRetry(loginPage, LOGIN_URL, log);
     await loginPage.fill(LOGIN_SELECTOR, username);
     await loginPage.fill(PASSWORD_SELECTOR, password);
     const loginButton = loginPage.locator(
@@ -286,7 +291,8 @@ async function executarVerificacao({ placas, esperaStatusMs = ESPERA_STATUS_PADR
 
     log(`Login feito - processando ${lista.length} placa(s) uma por vez...`);
 
-    for (const placa of lista) {
+    for (const [indice, placa] of lista.entries()) {
+      await pausaEntreConsultas(indice, log);
       const page = await context.newPage();
       try {
         resultado[placa] = await processarUmaPlaca(page, placa, esperaStatusMs, log);

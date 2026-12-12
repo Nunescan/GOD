@@ -654,6 +654,32 @@ document.querySelectorAll('.baixar-pdf-btn').forEach((btn) => {
   });
 });
 
+// com Outlook, abre um rascunho pra revisar. Com SMTP configurado o e-mail sai
+// na hora, sem rascunho - por isso pede confirmacao antes
+let smtpConfigurado = false;
+fetchJSON('/api/config').then((data) => {
+  smtpConfigurado = data.smtpConfigurado;
+  if (!smtpConfigurado) return;
+  document.querySelectorAll('.enviar-email-btn, #enviarEmailBtn').forEach((btn) => {
+    btn.textContent = btn.textContent.replace(/Abrir rascunho( no Outlook)?/, 'Enviar e-mail');
+  });
+}).catch(() => {});
+
+async function enviarRelatorio(msg, dados) {
+  if (smtpConfigurado && !confirm(`Enviar o e-mail agora para ${dados.para || 'os destinatários das Configurações'}?`)) return;
+  msg.textContent = smtpConfigurado ? 'Enviando...' : 'Abrindo rascunho no Outlook...';
+  try {
+    const envio = await fetchJSON('/api/status-diario/enviar-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(dados),
+    });
+    msg.textContent = envio.via === 'smtp' ? 'E-mail enviado!' : 'Rascunho aberto no Outlook - revise e clique em Enviar.';
+  } catch (err) {
+    msg.textContent = `Erro: ${err.message}`;
+  }
+}
+
 document.querySelectorAll('.enviar-email-btn').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const card = btn.closest('.card');
@@ -664,17 +690,7 @@ document.querySelectorAll('.enviar-email-btn').forEach((btn) => {
     const msg = card.querySelector('.email-msg');
     const prefixo = btn.dataset.grupo.charAt(0).toUpperCase() + btn.dataset.grupo.slice(1);
     const spes = tabelaEstaFiltrada(prefixo) ? getSpesVisiveis(prefixo) : null;
-    msg.textContent = 'Abrindo rascunho no Outlook...';
-    try {
-      await fetchJSON('/api/status-diario/enviar-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ para, anexarExcel, anexarPdf, grupo: btn.dataset.grupo, spes, mensagem }),
-      });
-      msg.textContent = 'Rascunho aberto no Outlook - revise e clique em Enviar.';
-    } catch (err) {
-      msg.textContent = `Erro: ${err.message}`;
-    }
+    await enviarRelatorio(msg, { para, anexarExcel, anexarPdf, grupo: btn.dataset.grupo, spes, mensagem });
   });
 });
 
@@ -731,17 +747,7 @@ document.getElementById('enviarEmailBtn').addEventListener('click', async () => 
   // as SPEs visiveis nelas - senao manda o relatorio completo de sempre
   const algumFiltro = ['Pendencia', 'Faturada', 'Transito'].some((p) => tabelaEstaFiltrada(p));
   const spes = algumFiltro ? ['Pendencia', 'Faturada', 'Transito'].flatMap((p) => getSpesVisiveis(p)) : null;
-  msg.textContent = 'Abrindo rascunho no Outlook...';
-  try {
-    await fetchJSON('/api/status-diario/enviar-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ para, anexarExcel, anexarPdf, spes, mensagem }),
-    });
-    msg.textContent = 'Rascunho aberto no Outlook - revise e clique em Enviar.';
-  } catch (err) {
-    msg.textContent = `Erro: ${err.message}`;
-  }
+  await enviarRelatorio(msg, { para, anexarExcel, anexarPdf, spes, mensagem });
 });
 
 // ---------- envio automatico ----------
@@ -795,8 +801,7 @@ async function carregarStatus() {
   if (!status.envioAutomatico) {
     envioStatusMsg.textContent = 'Envio automático desligado - você abre o rascunho e clica em Enviar quando quiser.';
   } else {
-    const enviouHoje = status.lastAutoSendDate === new Date().toISOString().slice(0, 10);
-    envioStatusMsg.textContent = enviouHoje
+    envioStatusMsg.textContent = status.enviouHoje
       ? `Já enviou automaticamente hoje, às ${status.horaEnvio}, pra: ${status.destinatarios}`
       : `Ligado - vai enviar automaticamente hoje às ${status.horaEnvio}, pra: ${status.destinatarios}`;
   }

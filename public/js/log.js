@@ -2,7 +2,7 @@ startClock(document.getElementById('clock'), document.getElementById('dateLabel'
 
 const TIPO_ICON = {
   ravex: '🌐',
-  cte: '🧾',
+  outlook: '📧',
   cabotagem: '🚢',
   'spe-lookup': '🔎',
   'status-diario': '📋',
